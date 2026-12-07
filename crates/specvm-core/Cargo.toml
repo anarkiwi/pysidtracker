@@ -8,4 +8,4 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
-jennings-core = { git = "https://github.com/anarkiwi/jennings", tag = "v0.25.0" }
+jennings-core = { git = "https://github.com/anarkiwi/jennings", tag = "v0.32.0" }
