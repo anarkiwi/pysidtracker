@@ -11,28 +11,47 @@ from .helpers import build_disk
 _SID = b"PSID" + b"\x00" * 60
 
 
+def _outcomes(pytester, source, **outcomes):
+    """Run test module ``source`` in a pytester subprocess (no cache plugin) and
+    assert its ``outcomes``."""
+    pytester.makepyfile(source)
+    pytester.runpytest_subprocess("-p", "no:cacheprovider").assert_outcomes(**outcomes)
+
+
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
-def test_hvsc_fixture_resolves_local(pytester, tmp_path):
-    hvsc = tmp_path / "hvsc"
-    (hvsc / "A").mkdir(parents=True)
-    (hvsc / "A" / "x.sid").write_bytes(_SID)
-    pytester.makepyfile(f"""
+@pytest.mark.parametrize(
+    "env, ini",
+    [("HVSC", None), ("MY_HVSC", "[pytest]\nhvsc_local_envs = MY_HVSC\n")],
+    ids=["default_env", "ini_env"],
+)
+def test_hvsc_fixture_resolves_local(pytester, tmp_path, env, ini):
+    tree = tmp_path / "tree"
+    (tree / "A").mkdir(parents=True)
+    (tree / "A" / "x.sid").write_bytes(_SID)
+    if ini:
+        pytester.makeini(ini)
+    _outcomes(
+        pytester,
+        f"""
         import os
-        os.environ["HVSC"] = {str(hvsc)!r}
+        os.environ.pop("HVSC", None)
+        os.environ[{env!r}] = {str(tree)!r}
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
 
         def test_it(hvsc):
             path = hvsc("A/x.sid")
             assert path.exists()
             assert hvsc.read("A/x.sid")[:4] == b"PSID"
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_hvsc_fixture_raises_when_unreachable(pytester, tmp_path):
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import os, pytest, urllib.request, urllib.error
         os.environ.pop("HVSC", None)
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
@@ -46,16 +65,18 @@ def test_hvsc_fixture_raises_when_unreachable(pytester, tmp_path):
         def test_it(hvsc):
             with pytest.raises(TuneFetchError):
                 hvsc("A/missing.sid")
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_disk_prgs_fixture_reads_d64(pytester, tmp_path):
     d64 = tmp_path / "game.d64"
     d64.write_bytes(build_disk([("TUNE", b"\x00\x20abc", 0x82)]))
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import os
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
         import pysidtracker.testing as t
@@ -65,30 +86,9 @@ def test_disk_prgs_fixture_reads_d64(pytester, tmp_path):
             files = disk_prgs("http://example/game.d64")
             assert [f.name for f in files] == ["TUNE"]
             assert files[0].prg == b"\\x00\\x20abc"
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
-
-
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
-def test_hvsc_local_envs_ini_option(pytester, tmp_path):
-    tree = tmp_path / "tree"
-    (tree / "A").mkdir(parents=True)
-    (tree / "A" / "x.sid").write_bytes(_SID)
-    pytester.makeini("""
-        [pytest]
-        hvsc_local_envs = MY_HVSC
-        """)
-    pytester.makepyfile(f"""
-        import os
-        os.environ["MY_HVSC"] = {str(tree)!r}
-        os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
-
-        def test_it(hvsc):
-            assert hvsc("A/x.sid").exists()
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
@@ -96,7 +96,9 @@ def test_c64_roms_fixture_resolves_local(pytester, tmp_path):
     local = tmp_path / "vice"
     local.mkdir()
     (local / "kernal-901227-03.bin").write_bytes(b"\xea" * 0x2000)
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import hashlib, os
         os.environ["C64_ROMS"] = {str(local)!r}
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
@@ -108,14 +110,16 @@ def test_c64_roms_fixture_resolves_local(pytester, tmp_path):
             assert c64_roms.available(("kernal",))
             assert c64_roms("kernal").read_bytes() == b"\\xea" * 0x2000
             assert bytes(c64_roms.image(("kernal",))[0xE000:]) == b"\\xea" * 0x2000
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_c64_roms_fixture_skips_when_unavailable(pytester, tmp_path):
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import os, pytest
         os.environ.pop("C64_ROMS", None)
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
@@ -127,9 +131,9 @@ def test_c64_roms_fixture_skips_when_unavailable(pytester, tmp_path):
             if not c64_roms.available():
                 pytest.skip("C64 ROMs unavailable (offline, not cached)")
             assert False, "should have skipped"
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(skipped=1)
+        """,
+        skipped=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
@@ -145,7 +149,9 @@ def test_native_fixture_resolves_when_warm(pytester, tmp_path):
     (native_dir / "SHA256SUMS.txt").write_text(
         f"{sha}  dl/777/101_Blitz.sng  https://csdb.dk/x\n", encoding="utf-8"
     )
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import os
         os.environ["PYSID_TUNECACHE"] = {str(cache)!r}
 
@@ -153,20 +159,22 @@ def test_native_fixture_resolves_when_warm(pytester, tmp_path):
             path = native("{sha}")
             assert path is not None and path.read_bytes() == b"\\x00GOAT\\x01"
             assert native.available("{sha}") is True
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )
 
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_native_fixture_none_when_cold(pytester, tmp_path):
-    pytester.makepyfile(f"""
+    _outcomes(
+        pytester,
+        f"""
         import os
         os.environ["PYSID_TUNECACHE"] = {str(tmp_path / "cache")!r}
 
         def test_it(native):
             assert native("f" * 64) is None
             assert native.available("f" * 64) is False
-        """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+        """,
+        passed=1,
+    )

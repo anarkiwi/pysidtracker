@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Collection, List, Optional, Set, Tuple
 
-from jennings.isa import adc, s8, sbc, walk  # pylint: disable=unused-import
+from jennings.isa import adc, s8, sbc  # pylint: disable=unused-import
+from jennings.isa import walk as walk_until  # pylint: disable=unused-import
 from jennings.opcodes import MODE_LEN, OPCODES
 
 from .registers import SID_BASE, SID_REG_COUNT
@@ -141,9 +142,6 @@ class SidWriteCapturingMemory:
         out = self._writes
         self._writes = []
         return out
-
-
-walk_until = walk
 
 
 def disasm_len(opcode: int) -> Optional[int]:

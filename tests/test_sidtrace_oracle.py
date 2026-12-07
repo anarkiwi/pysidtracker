@@ -133,6 +133,7 @@ def test_run_sidtrace_mounts_roms_read_only(tmp_path, monkeypatch):
     ],
     ids=["missing_docker", "render_failure"],
 )
+@pytest.mark.usefixtures("one_engine")
 def test_run_sidtrace_unavailable(tmp_path, monkeypatch, error, match):
     def _raise(*_a, **_k):
         raise error

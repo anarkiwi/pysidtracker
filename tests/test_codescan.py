@@ -25,6 +25,10 @@ def test_pattern_bad_token():
         CodePattern("   ")
 
 
+@pytest.mark.strain_exempt(
+    reason="asserts the order and captures of several matches and the None and [] "
+    "of no match, which branch coverage cannot tell apart"
+)
 def test_multiple_matches_and_none():
     payload = [0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60, 0xA9, 0x03, 0x60]
     img = _image(payload)
