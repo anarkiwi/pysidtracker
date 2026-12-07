@@ -12,9 +12,8 @@ from pysidtracker import paths
 from pysidtracker.image import SidImage
 from pysidtracker.player import MemPlayer
 
-from .helpers import assemble, build_prg, build_psid, build_psid_embedded_load
+from .helpers import ORG, assemble, build_prg, build_psid, build_psid_embedded_load
 
-ORG = 0x1000
 TUNE = (
     "init:\n  RTS\n"
     "play:\n  LDA tbl\n  CMP #$10\n  BCS hi\n  LDA #$11\n  STA $D400\n  RTS\n"

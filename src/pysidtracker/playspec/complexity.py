@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from . import chains as carry_chains
+from .chains import tagged as _tagged
 from .ir import K
 from .lower import Lowerer
 from .syntax import Loc, Spec, load
@@ -24,10 +25,6 @@ NESTS = ("if", "sif", "while", "for", "sfor", "w_row", "urow")
 DECLS = ("consts", "cells", "states", "records", "views", "tables", "outputs", "events")
 MACHINE_DECLS = ("own", "signal", "cell", "record")
 PROBE = "cov_"
-
-
-def _tagged(node) -> bool:
-    return isinstance(node, tuple) and bool(node) and isinstance(node[0], str)
 
 
 def _items(node) -> Iterable:

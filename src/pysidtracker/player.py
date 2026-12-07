@@ -17,6 +17,15 @@ from .poweron import place_tune, power_on_ram
 from .registers import PW_HI_REGS, SID_BASE, SID_REG_COUNT
 
 
+def play_frames(player, max_frames: Optional[int] = None) -> Iterator:
+    """Yield ``player.play_frame()`` per frame, ``max_frames`` times (forever if
+    ``None``); ``player`` is anything with a ``play_frame`` method."""
+    frame = 0
+    while max_frames is None or frame < max_frames:
+        yield player.play_frame()
+        frame += 1
+
+
 class MemPlayer(abc.ABC):
     """Abstract per-frame player over a flat 64 KiB memory image.
 
@@ -100,10 +109,7 @@ class MemPlayer(abc.ABC):
         self, max_frames: Optional[int] = None
     ) -> Iterator[List[Tuple[int, int]]]:
         """Yield per-frame ``(reg, val)`` write lists (forever if unbounded)."""
-        frame = 0
-        while max_frames is None or frame < max_frames:
-            yield self.play_frame()
-            frame += 1
+        return play_frames(self, max_frames)
 
     def render_grid(self, nframes: int) -> List[List[int]]:
         """Render ``nframes`` of forward-filled per-frame register snapshots."""

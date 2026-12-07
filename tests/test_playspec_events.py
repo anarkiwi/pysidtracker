@@ -32,6 +32,13 @@ pytestmark = pytest.mark.strain_exempt(
 )
 
 
+def rejects(text, message):
+    """Assert that building spec ``text`` fails with a :class:`SpecError` matching
+    ``message``."""
+    with pytest.raises(SpecError, match=message):
+        build(text)
+
+
 def build(text, **binding):
     """``text`` elaborated against ``binding``."""
     return elaborate(parse(text), binding)
@@ -112,8 +119,7 @@ def test_counter_and_event_declarations_are_checked(decl, message):
         "spec c;\ncell down: u8 @ 0x10;\ncell up: u8 @ 0x11;\ncell tbl: u8[4] @ 0x30;\n"
     )
     text = head + decl + "\nmachine m { step { fire frame; } }\nschedule { m; }\n"
-    with pytest.raises(SpecError, match=message):
-        build(text)
+    rejects(text, message)
 
 
 EXPLICIT = """
@@ -152,8 +158,7 @@ def test_user_events_join_the_hierarchy_and_react_states_a_reaction_by_hand():
 )
 def test_react_and_fire_statements_are_checked(stmt, message):
     text = EXPLICIT.replace("fire vib;", stmt)
-    with pytest.raises(SpecError, match=message):
-        build(text)
+    rejects(text, message)
 
 
 WALKER = """
@@ -314,8 +319,7 @@ GOOD = "pos pos; count cnt; values pw, band; "
     ],
 )
 def test_cursor_declarations_are_checked(body, message):
-    with pytest.raises(SpecError, match=message):
-        build(CURSOR_HEAD % body)
+    rejects(CURSOR_HEAD % body, message)
 
 
 CURSOR = """
@@ -365,8 +369,7 @@ def test_a_cursor_reset_clears_its_position_and_run():
     ],
 )
 def test_cursor_declarations_are_checked(old, new, message):
-    with pytest.raises(SpecError, match=message):
-        build(CURSOR.replace(old, new))
+    rejects(CURSOR.replace(old, new), message)
 
 
 def test_a_cursor_without_a_run_marker_reads_every_byte_as_a_row():
@@ -446,8 +449,7 @@ def test_record_declarations_are_checked(fields, message):
     machine m {{ step {{ }} }}
     schedule {{ m; }}
     """
-    with pytest.raises(SpecError, match=message):
-        build(text)
+    rejects(text, message)
 
 
 def test_a_record_field_placed_by_hand_may_alias_and_sit_past_the_stride():
@@ -501,8 +503,7 @@ def test_registers_wider_than_a_byte_pack_into_their_bytes():
     ],
 )
 def test_a_packed_register_is_checked(decl, message):
-    with pytest.raises(SpecError, match=message):
-        build(f"spec p; {decl} machine m {{ step {{ }} }} schedule {{ m; }}")
+    rejects(f"spec p; {decl} machine m {{ step {{ }} }} schedule {{ m; }}", message)
 
 
 def test_a_view_through_a_pointer_table_reads_the_record_an_index_chooses():

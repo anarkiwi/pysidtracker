@@ -17,6 +17,7 @@ from vagrant_moses import memmap as mm
 
 from . import registers as reg
 from .emu import (
+    call_steps,
     live_ram,
     observe_data_access,
     run_to_rts,
@@ -357,21 +358,12 @@ class _PlaycallTracer:
         if self._mpu.native:
             return self._run_native(play, max_cycles)
         mpu, mem, subject = self._mpu, self._mem, self._subject
-        start_sp = mpu.sp
-        mem[0x0100 + mpu.sp] = 0x00
-        mpu.sp = (mpu.sp - 1) & 0xFF
-        mem[0x0100 + mpu.sp] = 0x01
-        mpu.sp = (mpu.sp - 1) & 0xFF
-        mpu.a = 0
-        mpu.pc = play
         start = mpu.processorCycles
         insns: List[Insn] = []
         self._captures = []
-        while mpu.sp < start_sp:
-            insns.append(decode_insn(mpu.pc, mpu, subject))
+        for pc in call_steps(mpu, mem, play, 0, max_cycles):
+            insns.append(decode_insn(pc, mpu, subject))
             mpu.step()
-            if mpu.processorCycles - start > max_cycles:
-                break
         writes = [(pc, r, v, c - start) for pc, r, v, c in self._captures]
         return insns, writes
 

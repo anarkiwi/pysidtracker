@@ -3,10 +3,9 @@
 import pytest
 
 from pysidtracker import SidImage, SidParseError
-from pysidtracker.header import write_psid
 from pysidtracker.trace import init_arguments, trace_init_argument
 
-from .helpers import assemble
+from .helpers import assemble, assembled_image
 
 WRAPPER = """
 init: tax
@@ -20,9 +19,7 @@ table: .byte $07, $2a, $13
 
 
 def _image(songs=3, org=0x1000):
-    code, labels = assemble(WRAPPER, org)
-    data = write_psid(load=org, init=org, play=labels["base"], image=code, songs=songs)
-    return SidImage.from_bytes(data), labels
+    return assembled_image(WRAPPER, org, play="base", songs=songs)
 
 
 def test_entry_never_reached_is_none():

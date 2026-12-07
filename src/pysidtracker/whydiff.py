@@ -35,6 +35,7 @@ from . import registers as reg
 from jennings.opcodes import OPCODES
 
 from .emu import (
+    call_steps,
     live_ram,
     observe_data_access,
     run_to_rts,
@@ -905,14 +906,8 @@ def cpu_history(
     )
     steps: List[CpuStep] = []
     code = bytearray(0x10000)
-    start_sp = mpu.sp
-    for byte in (0x00, 0x01):
-        mem[0x0100 + mpu.sp] = byte
-        mpu.sp = (mpu.sp - 1) & 0xFF
-    mpu.a, mpu.pc = 0, play
     start = mpu.processorCycles
-    while mpu.sp < start_sp and mpu.processorCycles - start <= max_cycles:
-        pc = mpu.pc
+    for pc in call_steps(mpu, mem, play, 0, max_cycles):
         size, text = dis.instruction_at(pc)
         raw = bytes(subject[pc : pc + size])
         for i, byte in enumerate(raw):
@@ -1734,13 +1729,17 @@ class StepRun:
     accesses: List[Tuple[str, int, int, int]]
     ram: np.ndarray
 
+    def _watched(self, kind: str, mask) -> List[Tuple[int, int, int]]:
+        """``(pc, addr, value)`` of the ``kind`` accesses of an address of ``mask``."""
+        return [(q, x, v) for t, q, x, v in self.accesses if t == kind and mask[x]]
+
     def writes(self, mask) -> List[Tuple[int, int, int]]:
         """``(pc, addr, value)`` of the watched writes to an address of ``mask``."""
-        return [(q, x, v) for t, q, x, v in self.accesses if t == "w" and mask[x]]
+        return self._watched("w", mask)
 
     def reads(self, mask) -> List[Tuple[int, int]]:
         """``(pc, value)`` of the watched reads of an address of ``mask``."""
-        return [(q, v) for t, q, x, v in self.accesses if t == "r" and mask[x]]
+        return [(q, v) for q, _x, v in self._watched("r", mask)]
 
 
 @dataclass

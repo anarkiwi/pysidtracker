@@ -19,13 +19,14 @@ _SUM = ("+", "-")
 _COMPOUND = {"+=": "+", "-=": "-", "&=": "&", "|=": "|", "^=": "^"}
 
 
-def _tagged(node) -> bool:
+def tagged(node) -> bool:
+    """Whether ``node`` is a parsed spec node: a tuple led by its tag string."""
     return isinstance(node, tuple) and bool(node) and isinstance(node[0], str)
 
 
 def src(node) -> str:
     """A compact source text of an expression."""
-    if not _tagged(node):
+    if not tagged(node):
         return "?"
     tag = node[0]
     if tag in ("name", "num", "bool"):
@@ -38,9 +39,9 @@ def src(node) -> str:
         return f"{node[2]}({', '.join(src(a) for a in node[3])})"
     if tag == "!":
         return f"!{src(node[2])}"
-    if len(node) == 4 and _tagged(node[2]) and _tagged(node[3]):
+    if len(node) == 4 and tagged(node[2]) and tagged(node[3]):
         return f"({src(node[2])} {tag} {src(node[3])})"
-    return f"{tag}({', '.join(src(n) for n in node[2:] if _tagged(n))})"
+    return f"{tag}({', '.join(src(n) for n in node[2:] if tagged(n))})"
 
 
 def _root(text: str) -> str:
@@ -137,7 +138,7 @@ class _Finder:
 
     def carry_of(self, node, env) -> Set[int]:
         """The links a truth value ``node`` carries."""
-        if not _tagged(node):
+        if not tagged(node):
             return set()
         if node[0] == "func" and node[2] in CARRIES:
             return {self.link(node)}
@@ -157,7 +158,7 @@ class _Finder:
         carries its value adds in."""
         if isinstance(node, list):
             return set().union(set(), *(self.expr(n, env, alias, dest) for n in node))
-        if not _tagged(node):
+        if not tagged(node):
             return set()
         tag, line = node[0], node[1]
         if tag == "func" and node[2] in CARRIES:
@@ -175,7 +176,7 @@ class _Finder:
         if tag == "func" and (
             node[2] in ("u8", "u16")
             or node[2] == "ite"
-            and _tagged(node[3][1])
+            and tagged(node[3][1])
             and node[3][1][0] == "num"
         ):
             ids = self.carry_of(node[3][0], env)
@@ -208,7 +209,7 @@ class _Finder:
     def block(self, stmts, env, alias) -> None:
         """Walks a statement list in order."""
         for stmt in stmts if isinstance(stmts, list) else [stmts]:
-            if _tagged(stmt):
+            if tagged(stmt):
                 self.stmt(stmt, env, alias)
 
     def stmt(self, node, env, alias) -> None:
@@ -228,7 +229,7 @@ class _Finder:
         else:
             for item in node[2:]:
                 if isinstance(item, list) and any(
-                    _tagged(i) and i[0] in STATEMENTS for i in item
+                    tagged(i) and i[0] in STATEMENTS for i in item
                 ):
                     self.block(item, dict(env), dict(alias))
                 elif not isinstance(item, str):
@@ -257,27 +258,27 @@ class _Finder:
             [alias.get(src(t), src(t)) for t in nodes],
             nodes,
         )
-        if let and _tagged(rhs) and rhs[0] in ("name", "index", "attr"):
+        if let and tagged(rhs) and rhs[0] in ("name", "index", "attr"):
             alias[name] = src(rhs)
 
 
 def _term_nodes(node) -> list:
     """The operands of a top-level sum or difference, left to right."""
-    if _tagged(node) and node[0] in _SUM:
+    if tagged(node) and node[0] in _SUM:
         return _term_nodes(node[2]) + _term_nodes(node[3])
     return [node]
 
 
 def _is_carry_term(node) -> bool:
     """``u8(c)``, ``u16(c)`` or ``ite(c, k, k')`` of a carry, ``!`` or a truth name."""
-    if not (_tagged(node) and node[0] == "func" and node[3]):
+    if not (tagged(node) and node[0] == "func" and node[3]):
         return False
-    if node[2] == "ite" and not (_tagged(node[3][1]) and node[3][1][0] == "num"):
+    if node[2] == "ite" and not (tagged(node[3][1]) and node[3][1][0] == "num"):
         return False
     if node[2] not in ("u8", "u16", "ite"):
         return False
     arg = node[3][0]
-    return _tagged(arg) and (
+    return tagged(arg) and (
         arg[0] in ("!", "name", "bool") or arg[0] == "func" and arg[2] in CARRIES
     )
 
@@ -472,12 +473,12 @@ def _span(finder: _Finder, links: List[Link]) -> Optional[Tuple[list, list]]:
 
 def _blocks(node) -> Iterator[list]:
     if isinstance(node, list):
-        if node and all(_tagged(s) and isinstance(s[1], Loc) for s in node):
+        if node and all(tagged(s) and isinstance(s[1], Loc) for s in node):
             yield node
         for item in node:
             yield from _blocks(item)
     elif isinstance(node, tuple):
-        for item in node[1:] if _tagged(node) else node:
+        for item in node[1:] if tagged(node) else node:
             yield from _blocks(item)
 
 
@@ -552,7 +553,7 @@ def _prove(finder: _Finder, links: List[Link]) -> dict:
 
 def _nodes(node) -> int:
     if isinstance(node, (tuple, list)):
-        return int(_tagged(node)) + sum(_nodes(n) for n in node)
+        return int(tagged(node)) + sum(_nodes(n) for n in node)
     return 0
 
 

@@ -1,6 +1,8 @@
 """Synthetic PSID/RSID/PRG builders for the tests (no copyrighted fixtures)."""
 
+import io
 import struct
+import zipfile
 from pathlib import Path
 
 import zstandard
@@ -8,10 +10,13 @@ from jennings.assembler import Assembler
 from jennings.devices.mpu6502 import MPU
 from vagrant_moses.media import GEOMETRIES
 
+from pysidtracker.image import SidImage
 from pysidtracker.oracle import SidtraceRow
 from pysidtracker.registers import PAL_CLOCK_HZ
 
 DATA_OFFSET = 0x7C
+#: The load address of the synthetic test tunes.
+ORG = 0x1000
 
 assemble = Assembler(MPU()).assemble_program
 
@@ -53,6 +58,23 @@ def build_psid(
     return bytes(hdr) + bytes(image)
 
 
+def assembled_psid(source, wrapped=False, org=ORG):
+    """``(psid, labels, play address)`` of ``source`` assembled at ``org``, its
+    ``init`` and ``play`` (``wrap`` if ``wrapped``) labels the entry points."""
+    code, labels = assemble(source, org)
+    play = labels["wrap" if wrapped else "play"]
+    return build_psid(code, org, init=labels["init"], play=play), labels, play
+
+
+def assembled_image(source, org=ORG, *, play=None, songs=1):
+    """``(SidImage, labels)``: ``source`` assembled at ``org`` in a PSID that inits at
+    ``org`` and plays the ``play`` label (default: ``org``)."""
+    code, labels = assemble(source, org)
+    play_at = org if play is None else labels[play]
+    data = build_psid(code, load=org, init=org, play=play_at, songs=songs)
+    return SidImage.from_bytes(data), labels
+
+
 def build_psid_embedded_load(image, load, **kwargs):
     """PSID with header loadAddress=0 and the load address embedded in data."""
     body = bytes([load & 0xFF, load >> 8]) + bytes(image)
@@ -79,6 +101,11 @@ def store_sig(sig, addr):
 
 
 RTS_ONLY = bytes([0x60])
+
+
+def lda_sta(value, addr):
+    """LDA #value ; STA addr (absolute)."""
+    return bytes((0xA9, value, 0x8D, addr & 0xFF, addr >> 8))
 
 
 def event(cycle, value):
@@ -140,6 +167,25 @@ def build_disk(files, geometry="d64", error_block=False, first_track=1):
         img[entry : entry + 3] = bytes((ftype, *chain[0]))
         img[entry + 3 : entry + 19] = name.encode("latin-1").ljust(16, b"\xa0")
     return bytes(img) + (bytes(geom.blocks) if error_block else b"")
+
+
+def byte_render(index):
+    """A ``render(data, nframes, song)`` whose every frame sets all 25 registers to
+    ``data[index]``: a render that tells tunes apart by one byte."""
+
+    def render(data, nframes, _song):
+        return [[data[index]] * 25 for _ in range(nframes)]
+
+    return render
+
+
+def zip_bytes(members):
+    """A zip archive of ``members`` (name: bytes)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
 
 
 def build_t64(files):

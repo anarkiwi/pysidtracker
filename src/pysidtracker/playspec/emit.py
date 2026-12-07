@@ -14,8 +14,21 @@ from dataclasses import replace
 
 from ..errors import SidError
 from . import emitobj
-from .ir import K, Obj, Op, Own, Program, Rd, V, width
-from .lower import mk
+from .ir import (
+    K,
+    Obj,
+    Op,
+    Own,
+    Program,
+    Rd,
+    V,
+    branches,
+    statements,
+    stmt_exprs,
+    var_widths,
+    width,
+    with_arms,
+)
 from .lowerobj import EVENTS
 
 
@@ -65,42 +78,6 @@ class EmitError(SidError):
     """A program with a construct the emitter cannot state as playspec source."""
 
 
-def normal(e):
-    """``e`` rebuilt bottom-up with :func:`~.lower.mk`, as lowering builds it."""
-    if isinstance(e, (K, V)):
-        return e
-    if isinstance(e, Rd):
-        return Rd(normal(e.a))
-    if e.op == "vol":
-        return Op("vol", 8, (normal(e.a[0]),))
-    return mk(e.op, e.w, *(normal(a) for a in e.a))
-
-
-def _exprs(s) -> tuple:
-    tag = s[0]
-    if tag == "wr":
-        return (s[1], s[2])
-    if tag == "set":
-        return (s[2],)
-    if tag in ("if", "loop", "assert"):
-        return (s[1],)
-    if tag == "obj":
-        return s[4]
-    return ()
-
-
-def _arms(s) -> tuple:
-    if s[0] == "if":
-        return (s[2], s[3])
-    return (s[2],) if s[0] in ("loop", "fire") else ()
-
-
-def _rearm(s, arms) -> tuple:
-    if s[0] == "fire":
-        return ("fire", s[1], arms[0])
-    return ("if", s[1], *arms) if s[0] == "if" else ("loop", s[1], arms[0], *s[3:])
-
-
 def _names(e, out: set) -> set:
     if isinstance(e, V):
         out.add(e.n)
@@ -118,7 +95,7 @@ def _occurrences(stmts, path=(), out=None) -> Dict[str, List[tuple]]:
     for i, s in enumerate(stmts):
         here = path + ((i, None),)
         found = set()
-        for e in _exprs(s):
+        for e in stmt_exprs(s):
             _names(e, found)
         if s[0] == "set":
             found.add(s[1])
@@ -126,14 +103,14 @@ def _occurrences(stmts, path=(), out=None) -> Dict[str, List[tuple]]:
             found.add(s[3])
         for name in found:
             out.setdefault(name, []).append(here)
-        for a, arm in enumerate(_arms(s)):
+        for a, arm in enumerate(branches(s)):
             _occurrences(arm, path + ((i, a),), out)
     return out
 
 
 def _block(stmts, path):
     for i, a in path:
-        stmts = _arms(stmts[i])[a]
+        stmts = branches(stmts[i])[a]
     return stmts
 
 
@@ -153,69 +130,50 @@ def _home(stmts, places: List[tuple]) -> Tuple[tuple, int]:
     return tuple(common), min(p[depth][0] for p in places)
 
 
-def declared(body, keep: Iterable[str] = ()) -> list:
-    """``body`` with ``v := 0`` before the first statement of each variable's home block
-    that does not itself assign ``v`` a value not reading ``v`` (``keep``: variables
-    defined outside the body)."""
+def _homes(body, keep: Iterable[str]):
+    """``(name, places, block, index, first)`` of each variable of ``body`` not in
+    ``keep``: its :func:`_occurrences`, its home block and the index there of its first
+    statement, and that statement if it declares the variable (assigns it a value not
+    reading it), else None."""
     keep = frozenset(keep)
-    wide = _widths(body)
-    inserts: Dict[tuple, Dict[int, list]] = {}
     for name, places in _occurrences(body).items():
         if name in keep:
             continue
         block, index = _home(body, places)
         first = _block(body, block)[index]
-        if (
+        declares = (
             first[0] == "set"
             and first[1] == name
             and name not in _names(first[2], set())
-        ):
-            if (block + ((index, None),)) in places:
-                continue
+        )
+        yield name, places, block, index, first if declares else None
+
+
+def declared(body, keep: Iterable[str] = ()) -> list:
+    """``body`` with ``v := 0`` before the first statement of each variable's home block
+    that does not itself assign ``v`` a value not reading ``v`` (``keep``: variables
+    defined outside the body)."""
+    wide = var_widths(body, first=True)
+    inserts: Dict[tuple, Dict[int, list]] = {}
+    for name, places, block, index, first in _homes(body, keep):
+        if first and (block + ((index, None),)) in places:
+            continue
         inserts.setdefault(block, {}).setdefault(index, []).append(
             ("set", name, K(0, wide[name]))
         )
     return _insert(body, (), inserts)
 
 
-def _widths(body) -> Dict[str, int]:
-    """The width of each variable at its first mention in ``body``: an assigned value,
-    an object's wrap flag or an expression's read."""
-    out: Dict[str, int] = {}
-    for s in _walk(body):
-        if s[0] == "set":
-            out.setdefault(s[1], width(s[2]))
-        if s[0] == "obj" and s[3]:
-            out.setdefault(s[3], 1)
-        for e in _exprs(s):
-            stack = [e]
-            while stack:
-                n = stack.pop()
-                if isinstance(n, V):
-                    out.setdefault(n.n, n.w)
-                stack.extend(
-                    n.a if isinstance(n, Op) else (n.a,) if isinstance(n, Rd) else ()
-                )
-    return out
-
-
-def _walk(stmts):
-    for s in stmts:
-        yield s
-        for arm in _arms(s):
-            yield from _walk(arm)
-
-
 def _insert(stmts, path, inserts) -> list:
     out = []
     for i, s in enumerate(stmts):
         out += sorted(inserts.get(path, {}).get(i, []), key=lambda t: t[1])
-        if _arms(s):
+        if branches(s):
             arms = [
                 _insert(arm, path + ((i, a),), inserts)
-                for a, arm in enumerate(_arms(s))
+                for a, arm in enumerate(branches(s))
             ]
-            s = _rearm(s, arms)
+            s = with_arms(s, arms)
         out.append(s)
     return out
 
@@ -507,27 +465,15 @@ class _Writer:
 def _lets(body, keep: Iterable[str] = ()) -> Dict[int, None]:
     """The ``set`` statements that declare their variable (see :func:`declared`), but
     for the ``keep`` variables declared outside the body."""
-    out: Dict[int, None] = {}
-    for name, places in _occurrences(body).items():
-        if name in keep:
-            continue
-        block, index = _home(body, places)
-        first = _block(body, block)[index]
-        if (
-            first[0] == "set"
-            and first[1] == name
-            and name not in _names(first[2], set())
-        ):
-            out[id(first)] = None
-    return out
+    return {id(first): None for _n, _p, _b, _i, first in _homes(body, keep) if first}
 
 
 def _reads(*bodies) -> set:
     """The variables ``bodies`` read, an object's owned state among them."""
     found: set = set()
     for body in bodies:
-        for s in _walk(body):
-            for e in _exprs(s):
+        for s in statements(body):
+            for e in stmt_exprs(s):
                 _names(e, found)
             if s[0] == "obj":
                 found.update(s[8])
@@ -568,7 +514,7 @@ def pruned(program: Program) -> Program:
 def stated(program: Program) -> Program:
     """``program`` with each variable its body and procs share a ``state`` of its own,
     the only variable a proc and its callers see."""
-    from .outorder import shared, var_widths  # pylint: disable=import-outside-toplevel
+    from .outorder import shared  # pylint: disable=import-outside-toplevel
 
     if not program.procs:
         return program
@@ -699,11 +645,11 @@ def isomorphic(a, b, objects=None) -> Optional[str]:
                 ):
                     return f"{here}: {s[1:3]} against {t[1:3]}"
                 owned.append((s[8], t[8]))
-            if not all(map(same, _exprs(s), _exprs(t))):
+            if not all(map(same, stmt_exprs(s), stmt_exprs(t))):
                 return f"{here}: {s} against {t}"
             if s[0] == "loop" and s[3] != t[3]:
                 return f"{here}: bound {s[3]} against {t[3]}"
-            for arm, (p, q) in enumerate(zip(_arms(s), _arms(t))):
+            for arm, (p, q) in enumerate(zip(branches(s), branches(t))):
                 found = stmts(p, q, f"{here}/{arm}")
                 if found:
                     return found
@@ -724,4 +670,4 @@ def isomorphic(a, b, objects=None) -> Optional[str]:
     return None
 
 
-__all__ = ["EmitError", "declared", "emit", "isomorphic", "normal", "pruned"]
+__all__ = ["EmitError", "declared", "emit", "isomorphic", "pruned"]

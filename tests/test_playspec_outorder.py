@@ -318,6 +318,14 @@ def writes_of(text, order=ORDER):
     )
 
 
+def checked_writes(text, order=ORDER):
+    """``(result, original writes, reordered writes)`` of :func:`writes_of`, the
+    reordering checked against the original."""
+    original, result, native, ordered = writes_of(text, order)
+    assert O.check(original, result) is None
+    return result, native, ordered
+
+
 GATE_EDGES = gate(
     "chip[5] := 0x11; chip[6] := 0x22; chip[0] := 7; chip[4] := 0x41;"
     "chip[5] := 0x33; chip[6] := 0x44; chip[4] := 0x40; chip[1] := 8;"
@@ -326,7 +334,7 @@ GATE_EDGES = gate(
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_two_gate_edges_come_out_as_two_rounds():
-    original, result, native, ordered = writes_of(GATE_EDGES)
+    result, native, ordered = checked_writes(GATE_EDGES)
     assert result.native == frozenset()
     assert ordered == [
         (6, 0x22),
@@ -339,23 +347,20 @@ def test_two_gate_edges_come_out_as_two_rounds():
         (1, 8),
     ]
     assert O.kept(native, result.slots) == ordered
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_envelope_values_before_a_gate_on_land_before_its_ctrl():
     text = gate("chip[4] := 0x40; chip[5] := 0x55; chip[4] := 0x41; chip[6] := 0x66;")
-    original, result, _native, ordered = writes_of(text)
+    _result, _native, ordered = checked_writes(text)
     assert ordered == [(4, 0x40), (5, 0x55), (4, 0x41), (6, 0x66)]
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_writes_that_leave_the_gate_alone_collapse_to_the_last():
     text = gate("chip[4] := 0x41; chip[4] := 0x21; chip[4] := 0x11; chip[5] := 3;")
-    original, result, _native, ordered = writes_of(text)
+    _result, _native, ordered = checked_writes(text)
     assert ordered == [(4, 0x41), (5, 3), (4, 0x11)]
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
@@ -373,20 +378,18 @@ PULSES = gate(
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_repeated_test_pulses_keep_the_native_order():
-    original, result, native, ordered = writes_of(PULSES)
+    result, native, ordered = checked_writes(PULSES)
     assert result.native == frozenset({4, 5, 6})
     assert ordered == [w for w in native if w[0] != 0] + [(0, 9)]
     assert O.kept(native, result.slots, result.native) == ordered
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_a_loop_storing_ctrl_keeps_the_native_order():
     text = gate("for i in 0..8 { chip[4] := tick ^ 0x08; tick += 1; } chip[5] := 1;")
-    original, result, native, ordered = writes_of(text)
+    result, native, ordered = checked_writes(text)
     assert result.native == frozenset({4, 5, 6})
     assert ordered == native
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
@@ -402,9 +405,8 @@ def test_native_stores_are_proved_without_the_log():
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
 def test_a_read_of_a_segmented_register_sees_its_last_store():
     text = gate("chip[4] := 0x41; chip[4] := 0x40; tick := chip[4]; chip[5] := tick;")
-    original, result, native, ordered = writes_of(text)
+    _result, native, ordered = checked_writes(text)
     assert native[-1] == (5, 0x40) and (5, 0x40) in ordered
-    assert O.check(original, result) is None
 
 
 def observed(writes):
@@ -443,10 +445,9 @@ def test_stores_that_leave_the_gate_and_test_bits_alone_stay_in_order():
     text = gate(
         "for i in 0..6 { chip[4] := (tick & 0xF6) | 1; tick += 1; } chip[5] := 1;"
     )
-    original, result, native, ordered = writes_of(text)
+    result, native, ordered = checked_writes(text)
     assert result.native == frozenset()
     assert ordered == O.kept(native, result.slots)
-    assert O.check(original, result) is None
 
 
 @pytest.mark.strain_exempt(reason="asserts the exact writes of the canonical order")
@@ -454,9 +455,8 @@ def test_a_loop_that_ends_once_it_stores_edges_once():
     text = gate(
         "let done: bool = false; while !done bound 8 { chip[4] := tick ^ 8; done := true; }"
     )
-    original, result, native, ordered = writes_of(text)
+    result, native, ordered = checked_writes(text)
     assert result.native == frozenset() and ordered == native
-    assert O.check(original, result) is None
     stay = gate(
         "let done: bool = false; while !done bound 8 { chip[4] := tick ^ 8; tick += 1; }"
     )

@@ -7,10 +7,16 @@ cursor, an owner and a record is bound to random tables and played ``N`` calls b
 
 import argparse
 import random
+import sys
 import time
+from pathlib import Path
 
-from pysidtracker.playspec import compile_program, elaborate, native, parse
+from pysidtracker.playspec import compile_program, elaborate, parse
 from pysidtracker.playspec.pyexec import controls
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# pylint: disable=wrong-import-position
+from tests.test_playspec_native import native_core
 
 SPEC = """
 spec bench;
@@ -62,7 +68,6 @@ machine voice[x in 0..3] {
 machine clock { step { fire frame; if beat == 1 && cnote != 0 { fire note; } } }
 schedule { clock; for v in 0..3 { voice[v]; } }
 """
-ENTRY, BANK = 0x1000, 4
 
 
 def main() -> None:
@@ -84,11 +89,7 @@ def main() -> None:
     for _ in range(args.frames):
         call(python.__getitem__, python.__setitem__, state)
     py_us = (time.perf_counter() - start) / args.frames * 1e6
-    core, out = native.Core(fast, ENTRY, ENTRY, 10**6), bytearray(25 * args.frames)
-    core.add_bank(BANK, False, [], [ENTRY])
-    core.select(BANK)
-    core.add(BANK, ENTRY, *native.encode(program))
-    core.set_cpu((ENTRY, 0xFF, 0, 0, 0, 0x24, 0))
+    core, out = native_core(program, fast), bytearray(25 * args.frames)
     start = time.perf_counter()
     played, status, _ = core.run(args.frames, out, 0)
     nat_us = (time.perf_counter() - start) / args.frames * 1e6

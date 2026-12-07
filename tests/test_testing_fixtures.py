@@ -1,6 +1,11 @@
 """Exercise the make_tune_fixtures pytest fixtures end to end via pytester."""
 
 
+def _run_plugin(pytester):
+    """Run the pytester suite in process, without the cache plugin."""
+    return pytester.runpytest_inprocess("-p", "no:cacheprovider")
+
+
 def test_make_tune_fixtures_resolves_local(pytester, tmp_path):
     hvsc = tmp_path / "hvsc"
     tune = hvsc / "A" / "x.sid"
@@ -19,8 +24,7 @@ def test_make_tune_fixtures_resolves_local(pytester, tmp_path):
             assert tune_id == "x"
             assert tune_path.exists()
         """)
-    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(passed=1)
+    _run_plugin(pytester).assert_outcomes(passed=1)
 
 
 def test_make_tune_fixtures_skips_when_unavailable(pytester, tmp_path):
@@ -38,5 +42,4 @@ def test_make_tune_fixtures_skips_when_unavailable(pytester, tmp_path):
         def test_skipped(tune_path):
             assert False, "should have skipped"
         """)
-    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
-    result.assert_outcomes(skipped=1)
+    _run_plugin(pytester).assert_outcomes(skipped=1)

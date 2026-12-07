@@ -162,6 +162,14 @@ def change_offsets(a, b):
     return matched, dict(zip(vals.tolist(), counts.tolist()))
 
 
+def _compared(a, b, max_shift: int) -> int:
+    """The frames of ``a`` compared against ``b`` at shifts up to ``max_shift``."""
+    n = min(len(a), len(b) - max_shift)
+    if n < 1:
+        raise ValueError(f"grids of {len(a)} and {len(b)} frames, shift {max_shift}")
+    return n
+
+
 def compare_grids(a, b, max_shift=LEAD):
     """:func:`verdict_fields` of render ``b`` against render ``a`` at every constant shift.
 
@@ -169,9 +177,7 @@ def compare_grids(a, b, max_shift=LEAD):
     and ``a`` is cut to ``len(b) - max_shift`` frames.
     """
     a, b = np.asarray(a, np.int16), np.asarray(b, np.int16)
-    n = min(len(a), len(b) - max_shift)
-    if n < 1:
-        raise ValueError(f"grids of {len(a)} and {len(b)} frames, shift {max_shift}")
+    n = _compared(a, b, max_shift)
     return dict(frames=n, **verdict_fields(scan_leads(a[:n], b, max_shift)))
 
 
@@ -447,9 +453,7 @@ def verdict_lead(oracle, lib, *, max_lead=LEAD, unit="frame", whole=None):
             f"reference {len(a)} and render {len(b)} frames (lead {max_lead}) "
             f"of a {whole}-frame song"
         )
-    n = min(len(a), len(b) - max_lead)
-    if n < 1:
-        raise ValueError(f"grids of {len(a)} and {len(b)} frames, shift {max_lead}")
+    n = _compared(a, b, max_lead)
     leads, ne, size, first, nbad = scan_leads(a[:n], b, max_lead)
     i = int(np.argmax(first))
     j = int(np.argmin(nbad))

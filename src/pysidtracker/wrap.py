@@ -13,14 +13,20 @@ from typing import Callable, List, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .emu import PLAY_CYCLES, SidWriteLog, call_play, run_until
+from .emu import (
+    PLAY_CYCLES,
+    SidWriteLog,
+    call_play,
+    enter,
+    leave,
+    run_until,
+)
 from .image import SidImage
 from .mos6502 import OP_JMP, OP_JSR
 from .oracle import boot_flat
 from .player import MemPlayer
 
 BOOT_CYCLES = 8_000_000
-STACK = 0x0100
 _SPIN_STEPS = 1024
 _SPIN_PCS = 8
 
@@ -37,24 +43,6 @@ class Wrap:
     entries: frozenset
     song: int = 0
     sink: Optional[int] = None
-
-
-def enter(mpu, mem, pc: int, acc: int = 0) -> int:
-    """Enter ``pc`` with ``A = acc`` as a ``jsr`` from outside: the stack depth
-    its final ``rts`` returns to."""
-    depth = mpu.sp
-    for byte in (0x00, 0x01):
-        mem[STACK + mpu.sp] = byte
-        mpu.sp = (mpu.sp - 1) & 0xFF
-    mpu.a, mpu.pc = acc & 0xFF, pc
-    return depth
-
-
-def leave(mpu, mem) -> None:
-    """Return from the routine being run as its ``rts`` would."""
-    lo, hi = (mem[STACK + ((mpu.sp + k) & 0xFF)] for k in (1, 2))
-    mpu.sp = (mpu.sp + 2) & 0xFF
-    mpu.pc = ((hi << 8 | lo) + 1) & 0xFFFF
 
 
 def _running(mpu, depth: int, start: int, max_cycles: int) -> bool:

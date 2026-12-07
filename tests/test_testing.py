@@ -5,7 +5,6 @@ import io
 import json
 import tarfile
 import urllib.error
-import zipfile
 
 import pytest
 
@@ -23,6 +22,8 @@ from pysidtracker.testing import (
     resolve_tune,
 )
 from pysidtracker.testing import main as fetch_main
+
+from .helpers import byte_render, zip_bytes
 
 _SID = b"PSID" + b"\x00" * 60
 
@@ -181,14 +182,6 @@ def test_download_retries_an_empty_body(monkeypatch):
         testing._download("http://x/f", retries=2)
 
 
-def _zip(members):
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        for name, data in members.items():
-            zf.writestr(name, data)
-    return buf.getvalue()
-
-
 def _tgz(members, dirs=()):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -203,7 +196,7 @@ def _tgz(members, dirs=()):
     return buf.getvalue()
 
 
-@pytest.mark.parametrize("pack", [_zip, _tgz])
+@pytest.mark.parametrize("pack", [zip_bytes, _tgz])
 def test_fetch_archive_member_extracts_and_verifies(monkeypatch, tmp_path, pack):
     archive = pack({"rel/a/tune.swm": b"tune", "rel/b.swm": b"other"})
     url = "https://x.example/rel.pack"
@@ -242,16 +235,12 @@ def _prg(value):
     return bytes([0x00, 0x10, 0xA9, value, 0x8D, 0x00, 0xD4, 0x60])
 
 
-def _as_grid(data, nframes, _song):
-    return [[data[3]] * 25 for _ in range(nframes)]
-
-
 def test_assert_decode_fidelity(songlengths):
     songlengths.add(_prg(5), 0.08)
-    testing.assert_decode_fidelity(_prg(5), lambda d: d, render=_as_grid)
+    testing.assert_decode_fidelity(_prg(5), lambda d: d, render=byte_render(3))
     with pytest.raises(AssertionError, match="replays differently"):
         testing.assert_decode_fidelity(
-            _prg(5), lambda d: _prg(6), render=_as_grid, name="t"
+            _prg(5), lambda d: _prg(6), render=byte_render(3), name="t"
         )
 
 

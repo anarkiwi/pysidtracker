@@ -4,24 +4,19 @@ import pytest
 
 from pysidtracker import InitTrace, SidImage, SidParseError, trace_init
 
-from .helpers import build_prg, build_psid
+from .helpers import build_prg, build_psid, lda_sta
 
 jennings = pytest.importorskip("jennings")
-
-
-def _lda_sta(value, addr):
-    """LDA #value ; STA addr (absolute)."""
-    return bytes([0xA9, value, 0x8D, addr & 0xFF, addr >> 8])
 
 
 def _init_code():
     """Init that latches the CIA timer, installs an IRQ vector, sets raster, RTS."""
     return (
-        _lda_sta(0x24, 0xDC04)  # Timer-A lo latch
-        + _lda_sta(0x40, 0xDC05)  # Timer-A hi latch
-        + _lda_sta(0x00, 0x0314)  # IRQ vector lo
-        + _lda_sta(0x20, 0x0315)  # IRQ vector hi
-        + _lda_sta(0x37, 0xD012)  # raster compare
+        lda_sta(0x24, 0xDC04)  # Timer-A lo latch
+        + lda_sta(0x40, 0xDC05)  # Timer-A hi latch
+        + lda_sta(0x00, 0x0314)  # IRQ vector lo
+        + lda_sta(0x20, 0x0315)  # IRQ vector hi
+        + lda_sta(0x37, 0xD012)  # raster compare
         + bytes([0x60])  # RTS
     )
 
@@ -42,7 +37,7 @@ def test_trace_captures_latch_vector_and_raster():
 def test_trace_play_calls_and_sid_writes():
     # init RTS immediately; play writes a SID register each call.
     init = bytes([0x60])
-    play = _lda_sta(0x0F, 0xD418) + bytes([0x60])
+    play = lda_sta(0x0F, 0xD418) + bytes([0x60])
     code = init + play
     data = build_psid(code, load=0x1000, init=0x1000, play=0x1001)
     trace = trace_init(SidImage.from_bytes(data), play_calls=2)

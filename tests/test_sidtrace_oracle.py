@@ -66,6 +66,19 @@ _ROWS = _irqs(
 )
 
 
+def _sid_file(tmp_path):
+    """A stub PSID file ``song.sid`` under ``tmp_path``."""
+    tune = tmp_path / "song.sid"
+    tune.write_bytes(b"PSID" + b"\x00" * 60)
+    return tune
+
+
+def _writes_only() -> str:
+    """:data:`_CSV` with only its register write rows (no interrupt rows)."""
+    head, *body = _CSV.splitlines()
+    return "\n".join([head] + [l for l in body if l[-1].isdigit()]) + "\n"
+
+
 def _zst(text: str) -> bytes:
     return zstandard.ZstdCompressor().compress(text.encode("utf-8"))
 
@@ -99,8 +112,7 @@ def test_run_sidtrace_mounts_roms_read_only(tmp_path, monkeypatch):
         return fake(cmd, **kw)
 
     monkeypatch.setattr(oracle.subprocess, "run", _run)
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
+    tune = _sid_file(tmp_path)
     (tmp_path / "roms").mkdir()
     run_sidtrace(tune, tmp_path / "a.csv.zst")
     run_sidtrace(tune, tmp_path / "b.csv.zst", roms_dir=tmp_path / "x" / ".." / "roms")
@@ -113,45 +125,37 @@ def test_run_sidtrace_mounts_roms_read_only(tmp_path, monkeypatch):
     )
 
 
-def test_run_sidtrace_missing_docker(tmp_path, monkeypatch):
-    def _boom(*_a, **_k):
-        raise FileNotFoundError("docker")
+@pytest.mark.parametrize(
+    "error, match",
+    [
+        (FileNotFoundError("docker"), "not found"),
+        (subprocess.CalledProcessError(1, ["docker"], stderr=b"boom"), "boom"),
+    ],
+    ids=["missing_docker", "render_failure"],
+)
+def test_run_sidtrace_unavailable(tmp_path, monkeypatch, error, match):
+    def _raise(*_a, **_k):
+        raise error
 
-    monkeypatch.setattr(oracle.subprocess, "run", _boom)
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
-    with pytest.raises(SidtraceUnavailable, match="not found"):
-        run_sidtrace(tune, tmp_path / "o.csv.zst")
-
-
-def test_run_sidtrace_render_failure(tmp_path, monkeypatch):
-    def _fail(cmd, check, stdout, stderr):  # pylint: disable=unused-argument
-        raise subprocess.CalledProcessError(1, cmd, stderr=b"boom")
-
-    monkeypatch.setattr(oracle.subprocess, "run", _fail)
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
-    with pytest.raises(SidtraceUnavailable, match="boom"):
-        run_sidtrace(tune, tmp_path / "o.csv.zst")
+    monkeypatch.setattr(oracle.subprocess, "run", _raise)
+    with pytest.raises(SidtraceUnavailable, match=match):
+        run_sidtrace(_sid_file(tmp_path), tmp_path / "o.csv.zst")
 
 
 def test_oracle_grid_still_raises_without_interrupt_rows(tmp_path):
     # A trace with no interrupt at all is unplayable, not merely un-nested.
     cache = tmp_path / "csv"
     cache.mkdir()
-    head, *body = _CSV.splitlines()
-    writes = "\n".join([head] + [l for l in body if l[-1].isdigit()]) + "\n"
+    writes = _writes_only()
     (cache / "song.csv.zst").write_bytes(_zst(writes))
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
+    tune = _sid_file(tmp_path)
     with pytest.raises(ValueError, match="no interrupt rows"):
         oracle_grid(tune, oracle_cache=cache, frames=whole_song(0))
 
 
 def test_oracle_grid_renders_on_miss(tmp_path, monkeypatch):
     monkeypatch.setattr(oracle.subprocess, "run", _fake_docker(_CSV))
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
+    tune = _sid_file(tmp_path)
     grid = oracle_grid(
         tune, oracle_cache=tmp_path / "csv", seconds=whole_song(2), frames=whole_song(2)
     )
@@ -255,10 +259,8 @@ def test_oracle_grid_frames_a_skipped_call_only_at_a_fixed_cadence(tmp_path):
 
 
 def test_cached_sidtrace_without_interrupt_rows_covers_no_calls(tmp_path, monkeypatch):
-    head, *body = _CSV.splitlines()
-    writes = "\n".join([head] + [l for l in body if l[-1].isdigit()]) + "\n"
+    writes = _writes_only()
     monkeypatch.setattr(oracle.subprocess, "run", _fake_docker(writes))
-    tune = tmp_path / "song.sid"
-    tune.write_bytes(b"PSID" + b"\x00" * 60)
+    tune = _sid_file(tmp_path)
     with pytest.raises(oracle.ShortTrace, match="covers 0 of 1"):
         oracle.cached_sidtrace(tune, tmp_path / "song.csv.zst", calls=1)

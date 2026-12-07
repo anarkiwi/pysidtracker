@@ -625,11 +625,6 @@ class TunePlayer(EmuPlayer):
         else:
             self._hosted.play_frame()
 
-    def snapshot(self) -> List[int]:
-        if self._hosted is None:
-            return super().snapshot()
-        return self._hosted.snapshot()
-
     def render_grid(self, nframes: int) -> List[List[int]]:
         """``nframes`` rows; a hosted tune's are framed at its play source's raises.
 

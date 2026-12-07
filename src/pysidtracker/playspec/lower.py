@@ -964,10 +964,16 @@ class Lowerer(ViewLowering, ObjectLowering, ArrayLowering):
             "and", width(value), value, self.coerce(K(0xFF, 0), width(value), line)
         )
 
-    def _signed(self, vals, line, op, swap):
+    def _unified8(self, vals, line):
+        """``(a, b, w)``: the first two of ``vals`` unified, truth values widened to
+        bytes (``w`` 8)."""
         a, b, w = self.unify(vals[0], vals[1], line)
         if w in (0, 1):
-            a, b = self.coerce(a, 8, line), self.coerce(b, 8, line)
+            a, b, w = self.coerce(a, 8, line), self.coerce(b, 8, line), 8
+        return a, b, w
+
+    def _signed(self, vals, line, op, swap):
+        a, b, _w = self._unified8(vals, line)
         return mk(op, 1, *((b, a) if swap else (a, b)))
 
     def fn_slt(self, vals, line):
@@ -1030,9 +1036,7 @@ class Lowerer(ViewLowering, ObjectLowering, ArrayLowering):
 
     def fn_owns(self, vals, line):
         """Whether the owner cell value ``a`` is the id ``b``."""
-        a, b, w = self.unify(vals[0], vals[1], line)
-        if w in (0, 1):
-            a, b = self.coerce(a, 8, line), self.coerce(b, 8, line)
+        a, b, _w = self._unified8(vals, line)
         return mk("own", 1, a, b)
 
     def fn_ite(self, vals, line):
@@ -1045,9 +1049,7 @@ class Lowerer(ViewLowering, ObjectLowering, ArrayLowering):
         return mk("ite", w, vals[0], a, b)
 
     def _carry_args(self, vals, line):
-        a, b, w = self.unify(vals[0], vals[1], line)
-        if w in (0, 1):
-            a, b, w = self.coerce(a, 8, line), self.coerce(b, 8, line), 8
+        a, b, w = self._unified8(vals, line)
         cin = vals[2] if len(vals) == 3 else K(0, 1)
         if width(cin) != 1:
             self.error(line, "width error: carry-in is not a truth value")

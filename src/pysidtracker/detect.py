@@ -195,6 +195,21 @@ def is_jmp_vector(image: SidImage, addr: int) -> bool:
     return image.contains(target)
 
 
+def init_machine(image: SidImage, action: str = "run init"):
+    """``(mpu, mem, init address)``: a jennings MPU over ``image.mem`` banked as the
+    PSID driver banks it for the init routine, not yet run.
+
+    Raises :class:`SidParseError` naming ``action`` if the image has no SID header.
+    """
+    if image.header is None:
+        raise SidParseError(f"cannot {action}: image has no SID header")
+    init_address = image.header.init_address or image.header.real_load_address
+    # The driver banks the init's ROM space before calling it (KERNAL/BASIC in).
+    image.mem[1] = psid_init_bank(init_address)
+    mpu, mem = wire_mpu(image.mem, sid_model=sid_model_for_flags(image.header.flags))
+    return mpu, mem, init_address
+
+
 def run_init(image: SidImage, subtune: int = 0, max_cycles: int = 8_000_000) -> None:
     """Run the tune's init routine in a 6502 emulator so data lands in place.
 
@@ -203,12 +218,7 @@ def run_init(image: SidImage, subtune: int = 0, max_cycles: int = 8_000_000) -> 
     dependency; raises :class:`EmulatorUnavailable` if it is missing and
     :class:`SidParseError` if the image has no init address to call.
     """
-    if image.header is None:
-        raise SidParseError("cannot run init: image has no SID header")
-    init_address = image.header.init_address or image.header.real_load_address
-    # The driver banks the init's ROM space before calling it (KERNAL/BASIC in).
-    image.mem[1] = psid_init_bank(init_address)
-    mpu, mem = wire_mpu(image.mem, sid_model=sid_model_for_flags(image.header.flags))
+    mpu, mem, init_address = init_machine(image, "run init")
     run_to_rts(mpu, mem, init_address, subtune, max_cycles)
     sync_ram(mpu)
 
@@ -292,7 +302,9 @@ def _cell_watched(address: int, watch: Optional[Set[int]]) -> bool:
     return not _IO_PAGE_LO <= address <= _IO_PAGE_HI
 
 
-def _vector(writes: Dict[int, int], lo: int, hi: int) -> Optional[int]:
+def written_word(writes: Dict[int, int], lo: int, hi: int) -> Optional[int]:
+    """The little-endian word ``writes`` (address: byte) left at ``lo``/``hi``,
+    a missing half read as 0; ``None`` if neither was written."""
     if lo not in writes and hi not in writes:
         return None
     return writes.get(lo, 0) | (writes.get(hi, 0) << 8)
@@ -353,10 +365,18 @@ def init_effects(
         writes={addr: writes[addr] for addr in sorted(writes)},
         reads={addr: reads[addr] for addr in sorted(reads)},
         jumps=Jumps(
-            irq_vector=_vector(vectors, mm.RAM_IRQ_VECTOR_LO, mm.RAM_IRQ_VECTOR_HI),
-            hw_irq_vector=_vector(vectors, mm.CPU_IRQ_VECTOR, mm.CPU_IRQ_VECTOR + 1),
-            cia1_timer_latch=_vector(vectors, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI),
-            cia2_timer_latch=_vector(vectors, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI),
+            irq_vector=written_word(
+                vectors, mm.RAM_IRQ_VECTOR_LO, mm.RAM_IRQ_VECTOR_HI
+            ),
+            hw_irq_vector=written_word(
+                vectors, mm.CPU_IRQ_VECTOR, mm.CPU_IRQ_VECTOR + 1
+            ),
+            cia1_timer_latch=written_word(
+                vectors, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI
+            ),
+            cia2_timer_latch=written_word(
+                vectors, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI
+            ),
         ),
     )
 

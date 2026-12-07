@@ -308,10 +308,15 @@ def test_info_rates():
     }
 
 
-def test_diff_cli_reports_failure(survey_tree, capsys):
+def _song2_args(survey_tree, command):
+    """``(work, key, argv)`` of ``command`` on song 2 of the survey tree's tune."""
     hvsc, tunes, work, tune = survey_tree
     key = f"{tune['md5']}_2"
-    args = ["diff", str(hvsc), str(tunes), key, "--work", str(work)]
+    return work, key, [command, str(hvsc), str(tunes), key, "--work", str(work)]
+
+
+def test_diff_cli_reports_failure(survey_tree, capsys):
+    _, _, args = _song2_args(survey_tree, "diff")
     survey.main(args + ["--render", f"{__name__}:render_crash"])
     assert capsys.readouterr().out.count("\n") == 1
 
@@ -391,9 +396,7 @@ def test_report_and_triage_surface_near_exact(survey_tree, capsys):
 
 
 def test_leads_one_key(survey_tree, capsys):
-    hvsc, tunes, work, tune = survey_tree
-    key = f"{tune['md5']}_2"
-    args = ["leads", str(hvsc), str(tunes), key, "--work", str(work)]
+    work, key, args = _song2_args(survey_tree, "leads")
     with pytest.raises(ValueError, match="no --render"):
         survey.main(args)
     survey.main(args + ["--render", f"{__name__}:render_frame0"])

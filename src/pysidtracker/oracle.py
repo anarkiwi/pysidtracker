@@ -46,6 +46,7 @@ from typing import (
 )
 
 from vagrant_moses import memmap as mm
+from vagrant_moses.c64 import PAL_FLAG
 
 from . import registers as reg
 from .cadence import cadence_from_latch, playroutine_cadence
@@ -61,6 +62,7 @@ from .errors import SidError, SidParseError
 from .image import SidImage
 from .player import MemPlayer
 from .poweron import place_tune, power_on_ram, psid_init_bank, psid_play_bank
+from .source import read_bytes
 
 # preframr-sidtrace ``.sidwr.bin`` record: (clock, addr, reg, val).
 _SIDWR_REC = struct.Struct("<qHBB")
@@ -92,8 +94,6 @@ ENTRY_SOURCES = {f"{s}_entry": s for s in RAISE_SOURCES}
 # audible. Mirror that cold-start default when rendering a reference grid.
 SID_VOLUME = mm.SID_BASE + 0x18
 DRIVER_VOLUME = 0x0F
-# The KERNAL PAL/NTSC flag the PSID driver sets for the machine it plays on: 1 PAL.
-PAL_FLAG = 0x02A6
 
 
 class ShortTrace(ValueError):
@@ -330,16 +330,33 @@ class EmuPlayer(MemPlayer):
         self._due = 0
         super().__init__(image, load, subtune)
 
-    def _init(self, subtune: int) -> None:
+    #: The :class:`~pysidtracker.irqhost.InterruptPlayer` a subclass plays a tune
+    #: without a play address on, which then answers :meth:`snapshot`.
+    _hosted = None
+
+    def snapshot(self) -> List[int]:
+        if self._hosted is None:
+            return super().snapshot()
+        return self._hosted.snapshot()
+
+    def _boot(self, subtune: int, init_bank: int, play_bank: Optional[int]) -> None:
+        """Wire the MPU and run init with ``$01`` at ``init_bank``, then bank
+        ``play_bank`` (``None``: leave init's banking) for the play calls."""
         if self._pal_flag is not None:
             self._mem[PAL_FLAG] = self._pal_flag
-        # The driver banks the init's ROM space before calling it (KERNAL/BASIC in).
-        self._mem[1] = psid_init_bank(self._init_addr)
+        self._mem[1] = init_bank
         self._mpu, self._obs = wire_mpu(self._mem, self._illegal, self._sid_model)
         self._mem = live_ram(self._mpu, self._mem)
         run_to_rts(self._mpu, self._obs, self._init_addr, subtune, self._max_cycles)
-        set_iomap(self._mpu, psid_play_bank(self._play_addr))
+        if play_bank is not None:
+            set_iomap(self._mpu, play_bank)
         self._due = self._mpu.processorCycles
+
+    def _init(self, subtune: int) -> None:
+        # The driver banks the init's ROM space before calling it (KERNAL/BASIC in).
+        self._boot(
+            subtune, psid_init_bank(self._init_addr), psid_play_bank(self._play_addr)
+        )
         if self._record:
             observe_data_access(self._mpu, on_read=self._note_read)
 
@@ -722,9 +739,7 @@ def _calls_per_second(tune, song: Optional[int]) -> float:
     """The play-call rate of 1-based ``song`` (default the header's start song) of
     ``tune`` (a path or bytes) at its :func:`playroutine_cadence`; a headerless
     image plays once a PAL frame."""
-    data = (
-        bytes(tune) if isinstance(tune, (bytes, bytearray)) else Path(tune).read_bytes()
-    )
+    data = read_bytes(tune)
     image = SidImage.from_bytes(data)
     if image.header is None:
         return cadence_from_latch(None).calls_per_second

@@ -14,9 +14,7 @@ from pysidtracker.header import write_psid
 from pysidtracker.player import MemPlayer
 from pysidtracker.testing import whole_song
 
-from .helpers import assemble
-
-ORG = 0x1000
+from .helpers import ORG, assemble
 
 # CMP leaves C set from frame 2 on, and ADC #0 carries it into the stacked $D400 value.
 TOY = (

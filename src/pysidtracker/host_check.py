@@ -17,7 +17,7 @@ from tqdm import tqdm
 from .irqhost import InterruptHost
 from .oracle import SidtraceUnavailable, cached_sidtrace
 from .jobs import deadline, results
-from .survey import ORACLE_ARGS, _err, load_tunes, oracle_cache
+from .survey import ORACLE_ARGS, _err, add_check_commands, load_tunes, oracle_cache
 
 FIELDS = ["key", "path", "song", "verdict", "rows", "first", "cycle"]
 FIELDS += ["oracle_row", "host_row", "error"]
@@ -159,17 +159,9 @@ def trace(data, start, end, song=0, out=None):
 def main(argv=None):
     """``python -m pysidtracker.host_check {run,report,trace}``."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("run", help=run.__doc__)
-    p.add_argument("hvsc")
-    p.add_argument("tunes", nargs="+", help="survey tunes.csv files")
-    p.add_argument("--work", required=True)
-    p.add_argument("--out", help="results CSV (default WORK/host_check.csv)")
-    p.add_argument("--seconds", type=float, default=10.0)
-    p.add_argument("--timeout", type=float, default=3600)
-    p.add_argument("--jobs", type=int, default=os.cpu_count())
-    p = sub.add_parser("report", help=report.__doc__)
-    p.add_argument("results")
+    sub, _ = add_check_commands(
+        ap, run, report, out="host_check.csv", seconds=float, timeout=3600
+    )
     p = sub.add_parser("trace", help=trace.__doc__)
     p.add_argument("sid")
     p.add_argument("start", type=int)

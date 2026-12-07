@@ -168,15 +168,26 @@ def census_rows(
     ]
 
 
-def write_census(rows: Sequence[Dict[str, Any]], out) -> Path:
-    """Write ``rows`` to ``out`` as CSV."""
+def write_csv(
+    rows: Iterable[Dict[str, Any]], out, fields: Sequence[str], **writer_kw
+) -> Path:
+    """Write ``rows`` to ``out`` (parents created) as CSV with header ``fields``.
+
+    ``writer_kw`` goes to :class:`csv.DictWriter` (``extrasaction="ignore"`` drops
+    keys outside ``fields``).
+    """
     path = Path(out)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, CENSUS_FIELDS)
+        writer = csv.DictWriter(f, fields, **writer_kw)
         writer.writeheader()
         writer.writerows(rows)
     return path
+
+
+def write_census(rows: Sequence[Dict[str, Any]], out) -> Path:
+    """Write ``rows`` to ``out`` as CSV."""
+    return write_csv(rows, out, CENSUS_FIELDS)
 
 
 def census_cli(args) -> None:

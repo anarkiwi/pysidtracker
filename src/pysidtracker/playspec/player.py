@@ -20,12 +20,14 @@ import numpy as np
 from jennings.devices.mpu6502 import MPU
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import banking
+from vagrant_moses.memmap import SID_BASE
+from vagrant_moses.sidorder import REGS as SID_REGS
 
-from ..emu import live_ram, run_to_rts, run_until, set_iomap, wire_mpu
+from ..emu import run_until
 from ..errors import SidParseError
 from ..image import SidImage
 from ..irqhost import InterruptPlayer
-from ..oracle import ENTRY_SOURCES, PAL_FLAG, EmuPlayer
+from ..oracle import ENTRY_SOURCES, EmuPlayer
 from ..poweron import psid_init_bank, psid_play_bank
 from . import native as native_module
 from .ir import Program
@@ -53,7 +55,6 @@ _CPU_FIELDS = ("pc", "sp", "a", "x", "y", "p", "processorCycles")
 _FLAGS = {"c": 0x01, "z": 0x02, "i": 0x04, "d": 0x08, "v": 0x40, "n": 0x80}
 Binder = Callable[[bytes, int], Union[dict, Tuple[Spec, dict]]]
 _HEADER = 0x7C
-SID_BASE, SID_REGS = 0xD400, 25
 
 
 def _container(image: bytes, load: int, init: int, psid: bool) -> bytes:
@@ -279,15 +280,14 @@ class SpecPlayer(EmuPlayer):
         if not self._play_addr:
             self._host(subtune)
             return
-        if self._pal_flag is not None:
-            self._mem[PAL_FLAG] = self._pal_flag
-        self._mem[1] = psid_init_bank(self._init_addr) if self._psid else 0x37
-        self._mpu, self._obs = wire_mpu(self._mem, self._illegal, self._sid_model)
-        self._mem = live_ram(self._mpu, self._mem)
-        run_to_rts(self._mpu, self._obs, self._init_addr, subtune, self._max_cycles)
         if self._psid:
-            set_iomap(self._mpu, psid_play_bank(self._play_addr))
-        self._due = self._mpu.processorCycles
+            self._boot(
+                subtune,
+                psid_init_bank(self._init_addr),
+                psid_play_bank(self._play_addr),
+            )
+        else:
+            self._boot(subtune, mm.BANK_DEFAULT, None)
         self._bus = self._obs._subject  # pylint: disable=protected-access
         if self._mpu.native:  # a bank change moves the entry set: hand back to Python
             self._obs.subscribe_to_write(
@@ -478,11 +478,6 @@ class SpecPlayer(EmuPlayer):
                 keep, force = 0, 0x08 & keep | force
             table.append((addr, to, keep, force))
         return table
-
-    def snapshot(self) -> List[int]:
-        if self._hosted is None:
-            return super().snapshot()
-        return self._hosted.snapshot()
 
     def _require_entry(self) -> None:
         """Raise if the hosted tune's interrupts have never reached a modelled entry."""

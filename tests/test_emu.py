@@ -20,12 +20,7 @@ TARGET = 0x0080  # zero-page operand for the read-modify-write illegals
 
 def _run(code, *, a=0, x=0, y=0, sp=0xFF, p=0x20, mem_at=None, illegals=True):
     """Assemble ``code`` at $1000, step it once, return ``(mpu, subject)``."""
-    subject = bytearray(0x10000)
-    subject[CODE : CODE + len(code)] = bytes(code)
-    if mem_at:
-        for addr, val in mem_at.items():
-            subject[addr] = val
-    mpu, _ = wire_mpu(subject, illegal_opcodes=illegals)
+    subject, mpu, _ = _routine(code, mem_at or {}, illegal_opcodes=illegals)
     mpu.a, mpu.x, mpu.y, mpu.sp, mpu.p, mpu.pc = a, x, y, sp, p, CODE
     mpu.step()
     sync_ram(mpu)
@@ -90,10 +85,14 @@ def test_sid_reads_flush_queued_writes():
     assert chip.read(30, 0x19) == chip.read(30, 0x19)
 
 
-def _routine(code):
+def _routine(code, mem_at=(), **wire):
+    """``(subject, mpu, mem)``: ``code`` at ``CODE`` (and ``mem_at`` address: byte
+    pokes) on a fresh 64K wired by :func:`wire_mpu` with ``wire``."""
     subject = bytearray(0x10000)
     subject[CODE : CODE + len(code)] = bytes(code)
-    mpu, mem = wire_mpu(subject)
+    for addr, val in dict(mem_at).items():
+        subject[addr] = val
+    mpu, mem = wire_mpu(subject, **wire)
     return subject, mpu, mem
 
 
