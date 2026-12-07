@@ -91,14 +91,10 @@ def _loc(loc) -> List[int]:
     return [loc[0], loc[1] if len(loc) > 1 else -1]
 
 
-def _xf(spec) -> List[int]:
-    return list(spec)
-
-
 def _assigns(sets) -> List[int]:
     out = [len(sets)]
     for index, part, spec, guard in sets:
-        out += [index, part, *_xf(spec), *(guard or (-1, 0, 0, 1))]
+        out += [index, part, *spec, *(guard or (-1, 0, 0, 1))]
     return out
 
 
@@ -143,8 +139,8 @@ def _row(row) -> List[int]:
         frac,
         base,
         part,
-        *_xf(first),
-        *_xf(second),
+        *first,
+        *second,
         *_assigns(sets),
         *_assigns(then),
         *hold,
