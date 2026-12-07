@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+from vagrant_moses.memmap import SID_BASE as SID
 
 from pysidtracker import SidFormat
 from pysidtracker.errors import SidFormatError, SidParseError
@@ -18,7 +19,7 @@ PAL, NTSC = 985248, 1022727
 
 
 LOAD = 0x1000
-LO, HI, IDX, SID = 0x1100, 0x1200, 0x1300, 0xD400
+LO, HI, IDX = 0x1100, 0x1200, 0x1300
 SPEC = """
 spec notes;
 layout { lo, hi, idx, sid: addr; }

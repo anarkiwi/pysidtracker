@@ -45,16 +45,20 @@ def default_signatures():
     return sidid_signatures()
 
 
+def _players(data, sigs):
+    """The players (cfg order) with a signature in ``data``, lazily."""
+    sigs = default_signatures() if sigs is None else sigs
+    return (n for n, regs in sigs if any(r.search(data) for r in regs))
+
+
 def identify_all(data, sigs=None):
     """Every player (cfg order) with a signature in ``data``: SIDId ``-m``."""
-    sigs = default_signatures() if sigs is None else sigs
-    return [n for n, regs in sigs if any(r.search(data) for r in regs)]
+    return list(_players(data, sigs))
 
 
 def identify(data, sigs=None):
     """SIDId's report: the first player in cfg order with a signature in ``data``."""
-    sigs = default_signatures() if sigs is None else sigs
-    return next((n for n, regs in sigs if any(r.search(data) for r in regs)), None)
+    return next(_players(data, sigs), None)
 
 
 def sid_paths(paths):

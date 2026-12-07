@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 from .image import MEM_SIZE, SidImage
 from .mos6502 import OP_JMP, follow_jmp, s8
@@ -156,6 +156,20 @@ def _matches_literals(buf: Sequence[int], pat: CodePattern, addr: int) -> bool:
     return True
 
 
+def _iter_matches(
+    image: CodeBuffer,
+    pattern: CodePattern | str,
+    start: Optional[int],
+    end: Optional[int],
+) -> Iterator[Match]:
+    """The matches of ``pattern`` in ``image`` over ``[start, end)``, ascending."""
+    pat = pattern if isinstance(pattern, CodePattern) else CodePattern(pattern)
+    buf, lo, hi = _buffer_and_range(image, start, end)
+    for addr in _candidate_starts(buf, pat, lo, hi):
+        if _matches_literals(buf, pat, addr):
+            yield Match(addr, pat._read_captures(buf, addr), buf)
+
+
 def find_code_all(
     image: CodeBuffer,
     pattern: CodePattern | str,
@@ -171,13 +185,7 @@ def find_code_all(
     (default: the image load address, or 0 for a raw buffer, to the top of
     memory). Matches are returned in ascending address order.
     """
-    pat = pattern if isinstance(pattern, CodePattern) else CodePattern(pattern)
-    buf, lo, hi = _buffer_and_range(image, start, end)
-    out: List[Match] = []
-    for addr in _candidate_starts(buf, pat, lo, hi):
-        if _matches_literals(buf, pat, addr):
-            out.append(Match(addr, pat._read_captures(buf, addr), buf))
-    return out
+    return list(_iter_matches(image, pattern, start, end))
 
 
 def find_code_first(
@@ -191,12 +199,7 @@ def find_code_first(
 
     Same arguments as :func:`find_code_all`; stops at the first hit.
     """
-    pat = pattern if isinstance(pattern, CodePattern) else CodePattern(pattern)
-    buf, lo, hi = _buffer_and_range(image, start, end)
-    for addr in _candidate_starts(buf, pat, lo, hi):
-        if _matches_literals(buf, pat, addr):
-            return Match(addr, pat._read_captures(buf, addr), buf)
-    return None
+    return next(_iter_matches(image, pattern, start, end), None)
 
 
 _LABEL_RE = re.compile(r"^(?P<label>[A-Za-z_][A-Za-z0-9_]*):$")

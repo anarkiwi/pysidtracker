@@ -40,24 +40,39 @@ def run_cli(
     return 0
 
 
-def add_reglog_command(subparsers, handler: Handler, *, song_help: str = "input tune"):
-    """Add the shared ``reglog`` subcommand (``song output --seconds``)."""
-    parser = subparsers.add_parser("reglog", help="write a SID register log")
+def _add_output_command(subparsers, name, help_text, output_help, handler, song_help):
+    """Add subcommand ``name`` taking ``song output --seconds``, run by ``handler``."""
+    parser = subparsers.add_parser(name, help=help_text)
     parser.add_argument("song", help=song_help)
-    parser.add_argument("output", help="register log file to write")
+    parser.add_argument("output", help=output_help)
     parser.add_argument("--seconds", type=float, default=60.0)
     parser.set_defaults(func=handler)
     return parser
 
 
+def add_reglog_command(subparsers, handler: Handler, *, song_help: str = "input tune"):
+    """Add the shared ``reglog`` subcommand (``song output --seconds``)."""
+    return _add_output_command(
+        subparsers,
+        "reglog",
+        "write a SID register log",
+        "register log file to write",
+        handler,
+        song_help,
+    )
+
+
 def add_wav_command(subparsers, handler: Handler, *, song_help: str = "input tune"):
     """Add the shared ``wav`` subcommand (``song output --seconds --model``)."""
-    parser = subparsers.add_parser("wav", help="render through an emulated SID")
-    parser.add_argument("song", help=song_help)
-    parser.add_argument("output", help="WAV file to write")
-    parser.add_argument("--seconds", type=float, default=60.0)
+    parser = _add_output_command(
+        subparsers,
+        "wav",
+        "render through an emulated SID",
+        "WAV file to write",
+        handler,
+        song_help,
+    )
     parser.add_argument("--model", choices=CHIP_MODELS, default="8580")
-    parser.set_defaults(func=handler)
     return parser
 
 
@@ -82,6 +97,17 @@ def address(text: str) -> int:
     if not 0 <= value <= 0xFFFF:
         raise argparse.ArgumentTypeError(f"C64 address out of range: {text!r}")
     return value
+
+
+def hex_addr(value: str) -> int:
+    """A hex C64 address: ``1000``, ``0x1000``, or ``$1000``."""
+    text = value[1:] if value[:1] == "$" else value
+    try:
+        return int(text, 16)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"expected a hex C64 address, got {value!r}"
+        ) from exc
 
 
 def print_info(

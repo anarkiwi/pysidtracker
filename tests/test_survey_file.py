@@ -15,7 +15,7 @@ from pysidtracker.errors import SidFormatError
 from pysidtracker.header import write_psid
 from pysidtracker.testing import whole_song
 
-from .helpers import assemble, build_prg, handled, trace_csv
+from .helpers import assemble, build_prg, byte_render, handled, trace_csv
 
 LOAD = 0x1000
 PLAYER = """
@@ -249,10 +249,7 @@ def test_file_cli_format(prg, tmp_path, monkeypatch):
 def test_fidelity_row(songlengths):
     data, other = b"\x00\x10\x01", b"\x00\x10\x02"
     songlengths.add(data, 0.06)
-
-    def render(data, nframes, _song):
-        return [[data[2]] * 25 for _ in range(nframes)]
-
+    render = byte_render(2)
     ok = survey.fidelity_row({}, data, lambda d: d, render=render)
     assert ok["fidelity"] == "exact"
     bad = survey.fidelity_row({}, data, lambda d: other, render=render)

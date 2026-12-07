@@ -19,18 +19,15 @@ from pysidtracker import (
     subtune_selection,
 )
 
-from .helpers import assemble, build_prg, build_psid
+from .helpers import ORG, assemble, assembled_image, build_prg
 
 jennings = pytest.importorskip("jennings")
 
-ORG = 0x1000
 CELL = 0x0500
 
 
 def _image(source: str, songs: int = 1) -> tuple:
-    code, labels = assemble(source, ORG)
-    data = build_psid(code, load=ORG, init=ORG, play=ORG, songs=songs)
-    return SidImage.from_bytes(data), labels
+    return assembled_image(source, songs=songs)
 
 
 def test_direct_sta_cell():

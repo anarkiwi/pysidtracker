@@ -17,9 +17,7 @@ from pysidtracker.wrap import (
     measure_wrap,
 )
 
-from .helpers import assemble, build_psid
-
-ORG = 0x1000
+from .helpers import ORG, assemble, build_psid
 
 FLUSH = """
        LDX #$18

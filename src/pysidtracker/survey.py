@@ -30,6 +30,7 @@ from tqdm import tqdm
 
 from vagrant_moses import memmap as mm
 
+from .cli import hex_addr
 from .disasm import entry_labels
 from .errors import SidParseError
 from .formats import render as format_render
@@ -228,6 +229,27 @@ def oracle_frames(ocsv, seconds=0.0, clock="PAL", nframes=None):
 
 def _err(exc):
     return f"{type(exc).__name__}: {exc}"
+
+
+def add_check_commands(ap, run, report, *, out: str, seconds: type, timeout: float):
+    """Add an HVSC check module's ``run`` and ``report`` subcommands to ``ap``.
+
+    ``run hvsc tunes... --work --out --seconds --timeout --jobs`` (``out``: the
+    results CSV's default name under ``WORK``; ``seconds``: the type of the
+    10-second default) and ``report results``. Returns ``(subparsers, run parser)``
+    for the module's own options and subcommands.
+    """
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("run", help=run.__doc__)
+    p.add_argument("hvsc")
+    p.add_argument("tunes", nargs="+", help="survey tunes.csv files")
+    p.add_argument("--work", required=True)
+    p.add_argument("--out", help=f"results CSV (default WORK/{out})")
+    p.add_argument("--seconds", type=seconds, default=seconds(10))
+    p.add_argument("--timeout", type=float, default=timeout)
+    p.add_argument("--jobs", type=int, default=os.cpu_count())
+    sub.add_parser("report", help=report.__doc__).add_argument("results")
+    return sub, p
 
 
 def oracle_cache(work):
@@ -953,17 +975,6 @@ def diff(hvsc, tunes_csv, key, work, render, context=3):
     return row
 
 
-def _hex_addr(value):
-    """A hex C64 address: ``1000``, ``0x1000``, or ``$1000``."""
-    text = value[1:] if value[:1] == "$" else value
-    try:
-        return int(text, 16)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"expected a hex address, got {value!r}"
-        ) from exc
-
-
 def _render_value(render, sid_path, song, frame, reg):
     """The library renderer's value of ``reg`` at ``frame`` (the side-by-side compare)."""
     lib, _info = render(Path(sid_path).read_bytes(), song, frame + LEAD + 1)
@@ -1225,7 +1236,7 @@ def main(argv=None):
     pe.add_argument(
         "--watch",
         action="append",
-        type=_hex_addr,
+        type=hex_addr,
         default=[],
         help="a RAM cell ($XXXX) to watch per frame (repeatable)",
     )
@@ -1264,8 +1275,8 @@ def main(argv=None):
     p.add_argument(
         "--song", default="1", help="1-based subtunes: N, N-M, comma lists, or all"
     )
-    p.add_argument("--init", type=_hex_addr, help="bare PRG init (default: load)")
-    p.add_argument("--play", type=_hex_addr, help="bare PRG play (default: init+3)")
+    p.add_argument("--init", type=hex_addr, help="bare PRG init (default: load)")
+    p.add_argument("--play", type=hex_addr, help="bare PRG play (default: init+3)")
     p.add_argument("--lead", type=int, default=LEAD, help="largest frame lead")
     p.add_argument("--work", help="sidtrace oracle cache dir (default: jennings)")
     p.add_argument("--out", help="output CSV (default: stdout)")

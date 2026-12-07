@@ -24,7 +24,7 @@ from vagrant_moses.memmap import PAL
 from .audio import CHIP_MODELS, render_player_wav, seconds_to_frames
 from .cadence import playroutine_cadence
 from .census import add_census_arguments
-from .cli import add_grammar_command, print_info, run_cli
+from .cli import add_grammar_command, hex_addr, print_info, run_cli
 from .d64 import add_media_commands
 from .disasm import disassemble, entry_labels, image_after_init
 from .editorio import editor_io
@@ -124,33 +124,24 @@ def _equiv(args, formats: Sequence[SidFormat]) -> None:
         sys.exit(1)
 
 
+def _print_listing(rows) -> None:
+    """Print :func:`~pysidtracker.disasm.disassemble` ``(addr, raw, text)`` rows."""
+    for addr, raw, text in rows:
+        print(f"{addr:04X}  {raw.hex(' '):<9} {text}")
+
+
 def _disasm(args) -> None:
     image = SidImage.from_bytes(read_bytes(args.song))
     if args.after_init:
         image = image_after_init(image, subtune=args.subtune)
-    for addr, raw, text in disassemble(
-        image, args.start, args.end, labels=entry_labels(image)
-    ):
-        print(f"{addr:04X}  {raw.hex(' '):<9} {text}")
+    _print_listing(disassemble(image, args.start, args.end, labels=entry_labels(image)))
 
 
 def _editor_io(args) -> None:
     image = SidImage.from_bytes(read_bytes(args.song))
     for name, address, rows in editor_io(image):
         print(f"{name}  ${address:04X}")
-        for addr, raw, text in rows:
-            print(f"{addr:04X}  {raw.hex(' '):<9} {text}")
-
-
-def _hex_addr(value: str) -> int:
-    """A hex C64 address: ``1000``, ``0x1000``, or ``$1000``."""
-    text = value[1:] if value[:1] == "$" else value
-    try:
-        return int(text, 16)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"expected a hex C64 address, got {value!r}"
-        ) from exc
+        _print_listing(rows)
 
 
 _FORMAT_HELP = "installed format name, module:attr, or auto (the recognising format)"
@@ -201,14 +192,14 @@ def build_parser(formats: Sequence[SidFormat]) -> argparse.ArgumentParser:
     disasm.add_argument(
         "start",
         nargs="?",
-        type=_hex_addr,
+        type=hex_addr,
         default=None,
         help="first address (hex; default the load address)",
     )
     disasm.add_argument(
         "end",
         nargs="?",
-        type=_hex_addr,
+        type=hex_addr,
         default=None,
         help="one past the last address (hex; default the image end)",
     )

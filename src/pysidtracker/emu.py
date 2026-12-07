@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import weakref
 from array import array
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
 from vagrant_moses import memmap as mm
@@ -183,15 +183,43 @@ def unobserve_data_access(mpu) -> None:
         mpu._vm._on_read = mpu._vm._on_write = None  # pylint: disable=protected-access
 
 
-def step_to_rts(mpu, mem, pc: int, acc: int, max_cycles: int) -> None:
-    """:func:`run_to_rts` stepped from Python, so a ``mpu.step`` hook sees every instruction."""
-    start_sp = mpu.sp
+_STACK = 0x0100
+
+
+def enter(mpu, mem, pc: int, acc: int = 0) -> int:
+    """Enter ``pc`` with ``A = acc`` as a ``jsr`` from outside: the stack depth
+    its final ``rts`` returns to."""
+    depth = mpu.sp
     for byte in (0x00, 0x01):
-        mem[0x0100 + mpu.sp] = byte
+        mem[_STACK + mpu.sp] = byte
         mpu.sp = (mpu.sp - 1) & 0xFF
     mpu.a, mpu.pc = acc & 0xFF, pc
+    return depth
+
+
+def leave(mpu, mem) -> None:
+    """Return from the routine being run as its ``rts`` would."""
+    lo, hi = (mem[_STACK + ((mpu.sp + k) & 0xFF)] for k in (1, 2))
+    mpu.sp = (mpu.sp + 2) & 0xFF
+    mpu.pc = ((hi << 8 | lo) + 1) & 0xFFFF
+
+
+def call_steps(mpu, mem, pc: int, acc: int, max_cycles: int) -> Iterator[int]:
+    """Call ``pc`` with ``A = acc`` as :func:`run_to_rts` does, for the caller to step.
+
+    Yields the PC of each instruction about to run while the routine has not
+    returned and ``max_cycles`` have not passed; the caller runs it (``mpu.step()``)
+    before asking for the next.
+    """
+    start_sp = enter(mpu, mem, pc, acc)
     start = mpu.processorCycles
     while mpu.sp < start_sp and mpu.processorCycles - start <= max_cycles:
+        yield mpu.pc
+
+
+def step_to_rts(mpu, mem, pc: int, acc: int, max_cycles: int) -> None:
+    """:func:`run_to_rts` stepped from Python, so a ``mpu.step`` hook sees every instruction."""
+    for _pc in call_steps(mpu, mem, pc, acc, max_cycles):
         mpu.step()
 
 
@@ -226,14 +254,8 @@ def trace_pcs(mpu, mem, pc: int, acc: int, max_cycles: int, sink: list) -> None:
     if getattr(mpu, "native", False):
         sink.extend(np.asarray(mpu.run_to_rts_traced(pc, acc, max_cycles).pc).tolist())
         return
-    start_sp = mpu.sp
-    for byte in (0x00, 0x01):
-        mem[0x0100 + mpu.sp] = byte
-        mpu.sp = (mpu.sp - 1) & 0xFF
-    mpu.a, mpu.pc = acc & 0xFF, pc
-    start = mpu.processorCycles
-    while mpu.sp < start_sp and mpu.processorCycles - start <= max_cycles:
-        sink.append(mpu.pc)
+    for at in call_steps(mpu, mem, pc, acc, max_cycles):
+        sink.append(at)
         mpu.step()
 
 
@@ -306,14 +328,8 @@ def run_to_rts_until(mpu, mem, pc: int, acc: int, pcs, max_cycles: int) -> bool:
     """
     if getattr(mpu, "native", False):
         return mpu.run_to_rts_until(pc, acc, pcs, max_cycles)
-    start_sp = mpu.sp
-    for byte in (0x00, 0x01):
-        mem[0x0100 + mpu.sp] = byte
-        mpu.sp = (mpu.sp - 1) & 0xFF
-    mpu.a, mpu.pc = acc & 0xFF, pc
-    start = mpu.processorCycles
-    while mpu.sp < start_sp and mpu.processorCycles - start <= max_cycles:
-        if mpu.pc in pcs:
+    for at in call_steps(mpu, mem, pc, acc, max_cycles):
+        if at in pcs:
             return True
         mpu.step()
     return False
@@ -405,6 +421,9 @@ def set_iomap(mpu, value: int) -> None:
 
 __all__ = [
     "PLAY_CYCLES",
+    "call_steps",
+    "enter",
+    "leave",
     "SidReads",
     "SidWriteLog",
     "call_play",

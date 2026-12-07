@@ -77,6 +77,85 @@ def width(expr) -> int:
     return 8 if isinstance(expr, Rd) else expr.w
 
 
+def subexprs(e) -> tuple:
+    """The direct operands of expression ``e``."""
+    if isinstance(e, Rd):
+        return (e.a,)
+    return e.a if isinstance(e, Op) else ()
+
+
+def walk(e):
+    """Every node of expression ``e``."""
+    stack = [e]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(subexprs(node))
+
+
+def stmt_exprs(s) -> tuple:
+    """The expressions statement ``s`` evaluates itself (not its arms')."""
+    tag = s[0]
+    if tag == "wr":
+        return (s[1], s[2])
+    if tag in ("set", "hook"):
+        return (s[2],)
+    if tag in ("if", "loop", "assert"):
+        return (s[1],)
+    if tag == "native":
+        return (s[1], s[3], *(v for _r, v in s[2]))
+    if tag == "obj":
+        return s[4]
+    return ()
+
+
+def branches(s) -> tuple:
+    """The statement lists nested in statement ``s``."""
+    if s[0] == "if":
+        return (s[2], s[3])
+    return (s[2],) if s[0] in ("loop", "fire") else ()
+
+
+def with_arms(s, arms) -> tuple:
+    """Statement ``s`` with its :func:`branches` replaced by ``arms``."""
+    if s[0] == "fire":
+        return ("fire", s[1], arms[0])
+    return ("if", s[1], *arms) if s[0] == "if" else ("loop", s[1], arms[0], *s[3:])
+
+
+def statements(stmts):
+    """Every statement in ``stmts``, nested ones included."""
+    for s in stmts:
+        yield s
+        for arm in branches(s):
+            yield from statements(arm)
+
+
+def var_widths(*bodies, first: bool = False) -> Dict[str, int]:
+    """The width of each variable the statements ``bodies`` assign or read: an
+    assigned value's, an object's wrap flag (1), or that of a read in an expression,
+    the last read's unless ``first`` (then the first mention's)."""
+    out: Dict[str, int] = {}
+
+    def note(name, w, read):
+        if read and not first:
+            out[name] = w
+        else:
+            out.setdefault(name, w)
+
+    for body in bodies:
+        for s in statements(body):
+            if s[0] == "set":
+                note(s[1], width(s[2]), False)
+            if s[0] == "obj" and s[3]:
+                note(s[3], 1, False)
+            for e in stmt_exprs(s):
+                for n in walk(e):
+                    if isinstance(n, V):
+                        note(n.n, n.w, True)
+    return out
+
+
 def _signed(value: int, bits: int) -> int:
     return value - (1 << bits) if value >> (bits - 1) else value
 

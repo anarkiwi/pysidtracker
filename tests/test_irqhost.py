@@ -49,10 +49,6 @@ def _run(src, seconds=0.25, **kwargs):
     return host, host.rows()
 
 
-def _events(rows, value):
-    return [r.cycle for r in rows if r.chip is None and r.value == value]
-
-
 def _writes(rows, register, chip=0):
     return [(r.cycle, r.value) for r in rows if r.chip == chip and r.reg == register]
 

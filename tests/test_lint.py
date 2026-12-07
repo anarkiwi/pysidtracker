@@ -73,6 +73,8 @@ _PUBLIC = [
     "SID_RES_FILT",
     # Exercised only inside pytester sources (tests/test_testing_fixtures.py).
     "make_tune_fixtures",
+    # jennings' walker, re-exported for dependent readers; jennings tests it.
+    "walk_until",
 ]
 
 

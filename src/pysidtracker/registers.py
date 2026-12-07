@@ -23,6 +23,7 @@ from vagrant_moses.memmap import (  # pylint: disable=unused-import
     SID_LAST,
     SID_STRIDE,
 )
+from vagrant_moses.sidorder import REGS as SID_REG_COUNT  # $D400..$D418
 
 from .image import SidImage
 
@@ -32,7 +33,6 @@ NTSC_CYCLES_PER_FRAME = _mm.NTSC.cycles_per_frame
 
 # --- SID (MOS 6581/8580) ----------------------------------------------------
 # The SID decodes in the vagrant_moses.memmap SID window, mirrored every $20.
-SID_REG_COUNT = 0x19  # $D400..$D418 are the real registers
 SID_CTRL_V1 = 0xD404  # voice-1 control (waveform + gate)
 SID_CTRL_V2 = 0xD40B  # voice-2 control
 SID_CTRL_V3 = 0xD412  # voice-3 control

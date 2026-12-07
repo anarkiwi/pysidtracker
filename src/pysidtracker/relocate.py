@@ -12,15 +12,19 @@ from typing import Container, Dict, Iterable, List, Mapping, Optional, Tuple
 from jennings.opcodes import OPCODES
 
 from .errors import SidParseError
-from .mos6502 import BRANCH_OPS, OP_JMP, OP_JSR, OP_LEN, RETURN_OPS, s8
+from .mos6502 import (
+    BRANCH_OPS,
+    OP_JMP,
+    OP_JSR,
+    OP_LEN,
+    RETURN_OPS,
+    peek_word,
+    s8,
+)
 
 JAM_OPS = frozenset(op for op in range(256) if OPCODES[op][0] == "JAM")
 STOP_OPS = RETURN_OPS | JAM_OPS | {OP_JMP}
 FORCED_BRANCHES = {0x90: 0x18, 0xB0: 0x38, 0x50: 0xB8}
-
-
-def _word(image, addr: int) -> int:
-    return image.peek(addr) | (image.peek(addr + 1) << 8)
 
 
 def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
@@ -39,7 +43,7 @@ def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
             op = image.peek(pc)
             code[pc] = OP_LEN[op]
             if op in (OP_JSR, OP_JMP):
-                todo.append(_word(image, pc + 1))
+                todo.append(peek_word(image, pc + 1))
             elif op in BRANCH_OPS:
                 todo.append((pc + 2 + s8(image.peek(pc + 1))) & 0xFFFF)
                 if last is not None and FORCED_BRANCHES.get(op) == last:
@@ -68,7 +72,7 @@ def relocate_operands(
     remap = remap or {}
     out: Dict[int, int] = {}
     for pc in sorted(pc for pc, size in code.items() if size == 3):
-        target = _word(image, pc + 1)
+        target = peek_word(image, pc + 1)
         if target in moved:
             out[pc + 1] = (target + delta) & 0xFFFF
         elif target in remap:

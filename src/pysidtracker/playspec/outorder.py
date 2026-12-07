@@ -18,16 +18,30 @@ from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import z3
 from tqdm import tqdm
+from vagrant_moses.memmap import SID_BASE as SID
+from vagrant_moses.sidorder import REGS
 
 from ..errors import SidError
 from . import smt
 from .emit import declared, emit, isomorphic, pruned
-from .ir import K, Op, Program, Rd, V, width
+from .ir import (
+    K,
+    Op,
+    Program,
+    Rd,
+    V,
+    branches,
+    statements,
+    stmt_exprs,
+    subexprs,
+    var_widths,
+    walk,
+    width,
+    with_arms,
+)
 from .lower import elaborate, mk
 from .syntax import parse
 
-SID = 0xD400
-REGS = 25
 VOICE_REG = {
     "freq_lo": 0,
     "freq_hi": 1,
@@ -178,21 +192,6 @@ def kept(
 # ---- expressions ---------------------------------------------------------------------
 
 
-def _subs(e) -> tuple:
-    if isinstance(e, Rd):
-        return (e.a,)
-    return e.a if isinstance(e, Op) else ()
-
-
-def walk(e):
-    """Every node of expression ``e``."""
-    stack = [e]
-    while stack:
-        node = stack.pop()
-        yield node
-        stack.extend(_subs(node))
-
-
 def names(e) -> FrozenSet[str]:
     """The variables ``e`` reads."""
     return frozenset(n.n for n in walk(e) if isinstance(n, V))
@@ -224,9 +223,13 @@ def span(e) -> Tuple[int, int]:
     return (lo, hi) if hi <= top else (0, top)
 
 
-def ranges(body, unknown: Iterable[str], procs=()) -> Dict[str, Tuple[int, int]]:
-    """An interval holding 0 and every value each variable ``body`` and ``procs`` assign
-    takes (``unknown``: variables that also hold values from outside, left out)."""
+def _assigned_fixpoint(body, unknown, procs, context: ContextVar, join) -> dict:
+    """The fixpoint (at most 8 rounds) of a per-variable fact over the values ``body``
+    and ``procs`` assign each variable not in ``unknown``.
+
+    Each round sets ``context`` to the last round's table and folds every assigned
+    value into its variable's fact by ``join(fact so far or None, value)``.
+    """
     unknown = frozenset(unknown)
     assigns = [
         (s[1], s[2])
@@ -234,19 +237,29 @@ def ranges(body, unknown: Iterable[str], procs=()) -> Dict[str, Tuple[int, int]]
         for s in statements(b)
         if s[0] == "set" and s[1] not in unknown
     ]
-    table: Dict[str, Tuple[int, int]] = {}
+    table: dict = {}
     for _ in range(8):
-        token = RANGES.set(table)
-        new: Dict[str, Tuple[int, int]] = {}
+        token = context.set(table)
+        new: dict = {}
         for name, value in assigns:
-            lo, hi = span(value)
-            old = new.get(name, (0, 0))
-            new[name] = (min(lo, old[0]), max(hi, old[1]))
-        RANGES.reset(token)
+            new[name] = join(new.get(name), value)
+        context.reset(token)
         if new == table:
             break
         table = new
     return table
+
+
+def ranges(body, unknown: Iterable[str], procs=()) -> Dict[str, Tuple[int, int]]:
+    """An interval holding 0 and every value each variable ``body`` and ``procs`` assign
+    takes (``unknown``: variables that also hold values from outside, left out)."""
+
+    def join(old, value):
+        lo, hi = span(value)
+        old = old or (0, 0)
+        return min(lo, old[0]), max(hi, old[1])
+
+    return _assigned_fixpoint(body, unknown, procs, RANGES, join)
 
 
 BITS: ContextVar[Dict[str, Tuple[int, int]]] = ContextVar("BITS", default={})
@@ -306,28 +319,14 @@ def known_bits(body, unknown: Iterable[str], procs=()) -> Dict[str, Tuple[int, i
     """The bits every variable ``body`` and ``procs`` assign holds in all of its values,
     zero included (``unknown``: variables that also hold values from outside, left out).
     """
-    unknown = frozenset(unknown)
-    assigns = [
-        (s[1], s[2])
-        for b in [body, *procs]
-        for s in statements(b)
-        if s[0] == "set" and s[1] not in unknown
-    ]
-    table: Dict[str, Tuple[int, int]] = {}
-    for _ in range(8):
-        token = BITS.set(table)
-        new: Dict[str, Tuple[int, int]] = {}
-        for name, value in assigns:
-            m, v = bits(value)
-            top = (1 << max(width(value), 1)) - 1
-            old = new.get(name, (top, 0))
-            both = old[0] & m & ~(old[1] ^ v)
-            new[name] = (both, v & both)
-        BITS.reset(token)
-        if new == table:
-            break
-        table = new
-    return table
+
+    def join(old, value):
+        m, v = bits(value)
+        old = old or ((1 << max(width(value), 1)) - 1, 0)
+        both = old[0] & m & ~(old[1] ^ v)
+        return both, v & both
+
+    return _assigned_fixpoint(body, unknown, procs, BITS, join)
 
 
 def reads(e) -> List[Tuple[int, int]]:
@@ -380,21 +379,6 @@ def tidy(e):
     return fold(e.op, e.w, tuple(tidy(a) for a in e.a))
 
 
-def stmt_exprs(s) -> tuple:
-    tag = s[0]
-    if tag == "wr":
-        return (s[1], s[2])
-    if tag in ("set", "hook"):
-        return (s[2],)
-    if tag in ("if", "loop", "assert"):
-        return (s[1],)
-    if tag == "native":
-        return (s[1], s[3], *(v for _r, v in s[2]))
-    if tag == "obj":
-        return s[4]
-    return ()
-
-
 def _map_stmt(s, f):
     """Statement ``s`` with its own expressions (not its arms') mapped by ``f``."""
     tag = s[0]
@@ -409,26 +393,6 @@ def _map_stmt(s, f):
     return s
 
 
-def branches(s) -> tuple:
-    if s[0] == "if":
-        return (s[2], s[3])
-    return (s[2],) if s[0] in ("loop", "fire") else ()
-
-
-def _with_arms(s, arms) -> tuple:
-    if s[0] == "fire":
-        return ("fire", s[1], arms[0])
-    return ("if", s[1], *arms) if s[0] == "if" else ("loop", s[1], *arms, s[3], s[4])
-
-
-def statements(stmts) -> Iterable[tuple]:
-    """Every statement in ``stmts``, nested ones included."""
-    for s in stmts:
-        yield s
-        for arm in branches(s):
-            yield from statements(arm)
-
-
 def inline(stmts, procs: Dict[str, list], keep=frozenset()) -> list:
     """``stmts`` with each ``call`` but those of procs in ``keep`` replaced by the proc's
     body (procs share variables)."""
@@ -439,7 +403,7 @@ def inline(stmts, procs: Dict[str, list], keep=frozenset()) -> list:
         elif s[0] == "fire":
             out += inline(s[2], procs, keep)
         elif branches(s):
-            out.append(_with_arms(s, [inline(a, procs, keep) for a in branches(s)]))
+            out.append(with_arms(s, [inline(a, procs, keep) for a in branches(s)]))
         else:
             out.append(s)
     return out
@@ -526,7 +490,7 @@ def nest(stmts) -> list:
     out: list = []
     for s in stmts:
         if branches(s):
-            s = _with_arms(s, [nest(a) for a in branches(s)])
+            s = with_arms(s, [nest(a) for a in branches(s)])
         prev = out[-1] if out else None
         if s[0] == "if" and not s[3] and prev is not None and prev[0] == "if":
             skip = [_skipped(arm, s[1]) for arm in prev[2:]]
@@ -548,7 +512,7 @@ def rewrite(stmts, expr, stmt=None) -> list:
     for s in stmts:
         s = _map_stmt(s, expr)
         if branches(s):
-            s = _with_arms(s, [rewrite(a, expr, stmt) for a in branches(s)])
+            s = with_arms(s, [rewrite(a, expr, stmt) for a in branches(s)])
         got = stmt(s) if stmt else None
         out += [s] if got is None else got
     return out
@@ -892,6 +856,18 @@ class _Edges:
             )
         return {(state, flags): count}
 
+    def split(self, cond, found: dict) -> tuple:
+        """``(go, stop)``: the paths of ``found`` where ``cond`` may hold, and where it
+        may not."""
+        go, stop = {}, {}
+        for key, count in found.items():
+            value = truth(cond, key[1])
+            if value is not False:
+                self.put(go, key, count)
+            if value is not True:
+                self.put(stop, key, count)
+        return go, stop
+
     def run(self, stmts, paths: dict) -> dict:
         """The paths after ``stmts`` from ``paths`` (path: edges so far)."""
         for s in stmts:
@@ -903,14 +879,7 @@ class _Edges:
             elif tag in ("if", "loop", "fire", "call") and not self.stored(s):
                 out = self.pass_by(s, paths)
             elif tag == "if":
-                arms: tuple = ({}, {})
-                for key, count in paths.items():
-                    value = truth(s[1], key[1])
-                    if value is not False:
-                        self.put(arms[0], key, count)
-                    if value is not True:
-                        self.put(arms[1], key, count)
-                for arm, held in zip(s[2:4], arms):
+                for arm, held in zip(s[2:4], self.split(s[1], paths)):
                     for k, n in (self.run(arm, held) if held else {}).items():
                         self.put(out, k, n)
             elif tag == "loop":
@@ -954,16 +923,6 @@ class _Edges:
         pass can leave it in."""
         cond, bound = s[1], s[3] or 1 << 16
 
-        def split(found: dict) -> tuple:
-            go, stop = {}, {}
-            for key, count in found.items():
-                value = truth(cond, key[1])
-                if value is not False:
-                    self.put(go, key, count)
-                if value is not True:
-                    self.put(stop, key, count)
-            return go, stop
-
         def gather(found: dict) -> tuple:
             keys = list(found)
             state, flags = keys[0]
@@ -971,10 +930,10 @@ class _Edges:
                 state, flags = self.join(state, other), flags & held
             return state, flags
 
-        go, out = split(paths)
+        go, out = self.split(cond, paths)
         if not go:
             return out
-        go, stop = split(self.run(s[2], go))
+        go, stop = self.split(cond, self.run(s[2], go))
         out.update((k, max(out.get(k, 0), n)) for k, n in stop.items())
         if bound < 2:
             go, out = {}, {**out, **go}
@@ -982,7 +941,7 @@ class _Edges:
             return out
         base, general = max(go.values()), gather(go)
         while True:
-            more, stop = split(self.run(s[2], {general: 0}))
+            more, stop = self.split(cond, self.run(s[2], {general: 0}))
             wider = gather({**more, general: 0})
             if wider == general:
                 break
@@ -1539,7 +1498,7 @@ def shared_exprs(body, procs: Dict[str, list]) -> FrozenSet:
 
     def nodes(n) -> int:
         if n not in size:
-            size[n] = 1 + sum(map(nodes, _subs(n))) if isinstance(n, (Op, Rd)) else 1
+            size[n] = 1 + sum(map(nodes, subexprs(n))) if isinstance(n, (Op, Rd)) else 1
         return size[n]
 
     return frozenset(
@@ -1919,22 +1878,6 @@ def finalize(forwarded, procs, program: Program) -> Tuple[list, Dict[str, list]]
     return head + declared(out, keep), {
         pid: declared(b, keep) for pid, b in outs.items()
     }
-
-
-def var_widths(*bodies) -> Dict[str, int]:
-    """The width of each variable the statements ``bodies`` assign or read."""
-    out: Dict[str, int] = {}
-    for body in bodies:
-        for s in statements(body):
-            if s[0] == "set":
-                out.setdefault(s[1], width(s[2]))
-            if s[0] == "obj" and s[3]:
-                out.setdefault(s[3], 1)
-            for e in stmt_exprs(s):
-                for n in walk(e):
-                    if isinstance(n, V):
-                        out[n.n] = n.w
-    return out
 
 
 # ---- evidence ------------------------------------------------------------------------

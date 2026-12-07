@@ -29,7 +29,7 @@ from pysidtracker.playspec.pyexec import source as python_source
 from pysidtracker.playspec.tv import TVError, replay, validate
 from pysidtracker.playspec.validate import StreamValidator
 
-from .helpers import assemble, build_psid
+from .helpers import assembled_psid, assemble, build_psid
 
 HEADER = "spec t;\nlayout { a, b, c, d: addr; f: flag; n: byte; l: list; }\n"
 
@@ -358,11 +358,16 @@ schedule { v[0]; v[1]; }
 """
 
 
-def _routine():
-    code, labels = assemble(ROUTINE, 0x2000)
+def _image_at(source):
+    """``(64K image, labels)`` with ``source`` assembled at $2000."""
+    code, labels = assemble(source, 0x2000)
     image = bytearray(0x10000)
     image[0x2000 : 0x2000 + len(code)] = code
     return bytes(image), labels
+
+
+def _routine():
+    return _image_at(ROUTINE)
 
 
 TV_BIND = {"cnt": 0x1000, "idx": 0x1010, "acc": 0x1020, "hi": 0x1030, "sid": 0xD400}
@@ -392,9 +397,7 @@ schedule { m; }
 """
 
 
-def _tune(wrapped):
-    code, labels = assemble(
-        """
+_TUNE = """
 init:
   lda #$10
   sta $1300
@@ -411,11 +414,11 @@ play:
 wrap:
   jsr play
   rts
-""",
-        0x1000,
-    )
-    play = labels["wrap" if wrapped else "play"]
-    return build_psid(code, 0x1000, init=labels["init"], play=play), labels
+"""
+
+
+def _tune(wrapped):
+    return assembled_psid(_TUNE, wrapped)[:2]
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
@@ -724,9 +727,7 @@ machine m {
 }
 schedule { m; }
 """
-    code, _ = assemble(routine, 0x2000)
-    image = bytearray(0x10000)
-    image[0x2000 : 0x2000 + len(code)] = code
+    image, _ = _image_at(routine)
     binding = {"cnt": 0x1000, "val": 0x1010}
     assert validate(parse(spec), binding, "m.shift", bytes(image), 0x2000)
 
@@ -768,9 +769,7 @@ machine m {
 
 
 def test_translation_validation_pha_push_is_not_aliased_by_reads():
-    code, _ = assemble("PHA\nLDY $1010\nLDA ($FB),Y\nSTA $1000\nPLA\nRTS", 0x2000)
-    image = bytearray(0x10000)
-    image[0x2000 : 0x2000 + len(code)] = code
+    image, _ = _image_at("PHA\nLDY $1010\nLDA ($FB),Y\nSTA $1000\nPLA\nRTS")
     binding = {"out": 0x1000, "idx": 0x1010}
     result = validate(parse(PUSH_SPEC), binding, "m.go", bytes(image), 0x2000)
     assert result.proven, result.counterexample
@@ -870,9 +869,7 @@ VOLATILE_BINDING = {"osc": 0xD41B, "pw": 0xD402}
 
 
 def _prove_volatile(step: str, source: str, **registers):
-    code, _ = assemble(source, 0x2000)
-    image = bytearray(0x10000)
-    image[0x2000 : 0x2000 + len(code)] = code
+    image, _ = _image_at(source)
     return validate(
         parse(VOLATILE % step),
         VOLATILE_BINDING,
@@ -1038,9 +1035,7 @@ schedule { m; }
 
 
 def test_translation_validation_assume_bounds_memory_driven_loop():
-    code, _ = assemble(_MEM_LOOP, 0x2000)
-    image = bytearray(0x10000)
-    image[0x2000 : 0x2000 + len(code)] = code
+    image, _ = _image_at(_MEM_LOOP)
     args = (parse(_MEM_LOOP_SPEC), {"out": 0x1000}, "m.count", bytes(image), 0x2000)
     result = validate(
         *args, budget=20, assume=[lambda mem, regs: z3.Select(mem, 0x3000) == 0]
@@ -1065,9 +1060,7 @@ schedule { m; }
     reason="asserts the addresses a binding gives per-proc cells"
 )
 def test_per_proc_cell_addresses_follow_the_binding():
-    code, _ = assemble("LDA #1\nSTA $1000\nLDA #2\nSTA $1010\nRTS", 0x2000)
-    image = bytearray(0x10000)
-    image[0x2000 : 0x2000 + len(code)] = code
+    image, _ = _image_at("LDA #1\nSTA $1000\nLDA #2\nSTA $1010\nRTS")
     spec = parse(_PER_PROC_SPEC)
     split = {"dpitch": 0x1000, "dpitch@b": 0x1010}
     assert validate(spec, split, "m.step", bytes(image), 0x2000).proven

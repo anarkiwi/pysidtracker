@@ -32,13 +32,13 @@ from typing import (
 from vagrant_moses.memmap import PAL
 
 from .errors import SidParseError
+from .player import play_frames
+from .registers import SID_REG_COUNT
 
 # Cycles between consecutive writes within one frame, approximating the store
 # instructions of the 6502 playroutine.
 DEFAULT_WRITE_SPACING = 16
 
-# SID register file size ($D400..$D418): 25 registers.
-SID_REG_COUNT = 0x19
 
 REGLOG_HEADER = "# pysidtracker register log: clock reg val"
 
@@ -175,14 +175,8 @@ def register_writes_from_player(
     for offset, val in enumerate(player.regs):
         yield RegWrite(offset * write_spacing, offset, val)
 
-    def _play_frames() -> Iterator[Iterable[Tuple[int, int]]]:
-        frame = 0
-        while max_frames is None or frame < max_frames:
-            yield player.play_frame()
-            frame += 1
-
     yield from frame_writes(
-        _play_frames(),
+        play_frames(player, max_frames),
         cycles_per_frame=cycles_per_frame,
         write_spacing=write_spacing,
         start_frame=1,

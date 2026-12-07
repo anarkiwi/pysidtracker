@@ -27,9 +27,9 @@ from vagrant_moses import memmap as mm
 
 from . import registers as reg
 from .emu import run_to_rts, run_to_rts_until, set_iomap, sync_ram, wire_mpu
+from .detect import init_machine, written_word
 from .errors import SidParseError
 from .poweron import psid_init_bank, psid_play_bank
-from .registers import sid_model_for_flags
 from .image import SidImage
 
 # Addresses the write observer watches: the full SID mirror band, the VIC and
@@ -89,12 +89,6 @@ class InitTrace:
     cia2_icr: Optional[int] = None
 
 
-def _word(writes: Dict[int, int], lo_addr: int, hi_addr: int) -> Optional[int]:
-    if lo_addr not in writes and hi_addr not in writes:
-        return None
-    return writes.get(lo_addr, 0) | (writes.get(hi_addr, 0) << 8)
-
-
 def _raster(writes: Dict[int, int]) -> Optional[int]:
     if mm.VIC_RASTER not in writes:
         return None
@@ -108,11 +102,11 @@ def _build_trace(
 ) -> InitTrace:
     sid_writes = {a: v for a, v in writes.items() if reg.is_sid_reg(a)}
     return InitTrace(
-        cia1_timer_latch=_word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI),
-        cia2_timer_latch=_word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI),
-        irq_vector=_word(writes, mm.RAM_IRQ_VECTOR_LO, mm.RAM_IRQ_VECTOR_HI),
-        hw_irq_vector=_word(writes, mm.CPU_IRQ_VECTOR, mm.CPU_IRQ_VECTOR + 1),
-        nmi_vector=_word(writes, mm.RAM_NMI_VECTOR_LO, mm.RAM_NMI_VECTOR_HI),
+        cia1_timer_latch=written_word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI),
+        cia2_timer_latch=written_word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI),
+        irq_vector=written_word(writes, mm.RAM_IRQ_VECTOR_LO, mm.RAM_IRQ_VECTOR_HI),
+        hw_irq_vector=written_word(writes, mm.CPU_IRQ_VECTOR, mm.CPU_IRQ_VECTOR + 1),
+        nmi_vector=written_word(writes, mm.RAM_NMI_VECTOR_LO, mm.RAM_NMI_VECTOR_HI),
         vic_raster=_raster(writes),
         registers_touched=set(writes),
         sid_writes=sid_writes,
@@ -143,26 +137,20 @@ def trace_init(
     :class:`~pysidtracker.errors.EmulatorUnavailable` if it is missing and
     :class:`~pysidtracker.errors.SidParseError` if the image has no init address.
     """
-    if image.header is None:
-        raise SidParseError("cannot trace init: image has no SID header")
-
+    mpu, mem, init_address = init_machine(image, "trace init")
     writes: Dict[int, int] = {}
 
     def _record(address, value):
         writes[address] = value & 0xFF
         return None
 
-    init_address = image.header.init_address or image.header.real_load_address
-    # The driver banks the init's ROM space before calling it (KERNAL/BASIC in).
-    image.mem[1] = psid_init_bank(init_address)
-    mpu, mem = wire_mpu(image.mem, sid_model=sid_model_for_flags(image.header.flags))
     mem.subscribe_to_write(_WATCH_ADDRS, _record)
 
     run_to_rts(mpu, mem, init_address, subtune, max_cycles)
 
     # Post-init CIA Timer-A latch values, to detect a mid-play reschedule.
-    init_cia1 = _word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI)
-    init_cia2 = _word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI)
+    init_cia1 = written_word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI)
+    init_cia2 = written_word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI)
     cia1_rewritten: Optional[int] = None
     cia2_rewritten: Optional[int] = None
 
@@ -171,8 +159,8 @@ def trace_init(
         set_iomap(mpu, psid_play_bank(play_address))
         for _ in range(play_calls):
             run_to_rts(mpu, mem, play_address, 0, max_cycles)
-            play_cia1 = _word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI)
-            play_cia2 = _word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI)
+            play_cia1 = written_word(writes, mm.CIA1_TIMER_A_LO, mm.CIA1_TIMER_A_HI)
+            play_cia2 = written_word(writes, mm.CIA2_TIMER_A_LO, mm.CIA2_TIMER_A_HI)
             if play_cia1 is not None and play_cia1 != init_cia1:
                 cia1_rewritten = play_cia1
             if play_cia2 is not None and play_cia2 != init_cia2:

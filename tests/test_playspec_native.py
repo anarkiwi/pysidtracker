@@ -5,6 +5,7 @@ routine reaches the spec through 6502 code, memory banking and the paths back to
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from vagrant_moses.memmap import SID_BASE as SID
 
 from pysidtracker import SidParseError
 from pysidtracker.playspec import SpecPlayer, SpecRuntimeError, native, parse
@@ -32,7 +33,6 @@ def engine(backend, request):
 ENTRY = 0x1000
 BANK = 4
 SCRATCH = range(0x2000, 0x2010)
-SID = 0xD400
 NAMES = ("a", "b", "c", "d")
 BINARY = ("add", "sub", "mul", "shl")
 PLAIN = ("and", "or", "xor", "shr", "eq", "ne", "ult", "ule", "land", "lor", "word")
@@ -148,7 +148,7 @@ def programs(draw):
 
 
 def memory_of(seed: bytes) -> bytearray:
-    """A 64 KiB memory with ``seed`` repeated over the scratch bytes."""
+    """A whole C64 memory with ``seed`` repeated over the scratch bytes."""
     memory = bytearray(0x10000)
     for i, address in enumerate(range(0x2000, 0x2040)):
         memory[address] = seed[i % len(seed)]
@@ -407,11 +407,18 @@ STORE_PORT = PLAY.replace(
 ).replace("cell rom:", "cell port: u8[2] @ 1;\ncell rom:")
 
 
-def test_a_spec_storing_to_the_cpu_port_is_played_by_python():
-    python, fast = player("direct", False, STORE_PORT), player(
-        "direct", True, STORE_PORT
+def _python_and_fast(spec, frames):
+    """The Python and native players of ``spec``, once both rendered the same
+    ``frames``-frame grid."""
+    python, fast = player("direct", False, spec), player("direct", True, spec)
+    assert fast.render_grid(whole_song(frames)) == python.render_grid(
+        whole_song(frames)
     )
-    assert fast.render_grid(whole_song(30)) == python.render_grid(whole_song(30))
+    return python, fast
+
+
+def test_a_spec_storing_to_the_cpu_port_is_played_by_python():
+    python, fast = _python_and_fast(STORE_PORT, 30)
     assert fast._bus.bits == python._bus.bits  # pylint: disable=protected-access
 
 
@@ -421,8 +428,7 @@ READ_PORT = PLAY.replace(
 
 
 def test_a_spec_reading_the_cpu_port_sees_what_python_sees():
-    python, fast = player("direct", False, READ_PORT), player("direct", True, READ_PORT)
-    assert fast.render_grid(whole_song(20)) == python.render_grid(whole_song(20))
+    _, fast = _python_and_fast(READ_PORT, 20)
     assert fast._played >= 19  # pylint: disable=protected-access
 
 

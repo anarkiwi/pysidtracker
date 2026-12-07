@@ -26,25 +26,12 @@ from typing import (
     Union,
 )
 
+from jennings.opcodes import MODE_LEN
+
+from .census import write_csv
 from .formats import find_format
 from .errors import EmulatorUnavailable, SidParseError
 from .image import SidImage
-
-_LENS = {
-    "impl": 1,
-    "acc": 1,
-    "imm": 2,
-    "rel": 2,
-    "zp": 2,
-    "zpx": 2,
-    "zpy": 2,
-    "abs": 3,
-    "absx": 3,
-    "absy": 3,
-    "ind": 3,
-    "indx": 2,
-    "indy": 2,
-}
 
 _TERMINATORS = frozenset("BPL BMI BVC BVS BCC BCS BNE BEQ JSR JMP RTS RTI BRK".split())
 
@@ -132,7 +119,7 @@ def _decode(
 
     opcode = mem[pc] & 0xFF
     mnemonic, mode = OPCODES[opcode]
-    length = _LENS.get(mode, 1)
+    length = MODE_LEN.get(mode, 1)
     if mode == "imm":
         operand = str(mem[pc + 1] & 0xFF)
     elif mode == "rel":
@@ -426,7 +413,7 @@ def _blocks(insns: Sequence[NormInsn]) -> Tuple[List[Block], Dict[int, str]]:
         if current and insn.offset != next_offset:
             close()
         current.append(insn)
-        next_offset = insn.offset + _LENS.get(insn.mode, 1)
+        next_offset = insn.offset + MODE_LEN.get(insn.mode, 1)
         if insn.mn in _TERMINATORS:
             close()
     close()
@@ -690,13 +677,7 @@ def variants_cli(
 
 def variants_report_csv(rows: Sequence[Dict], out: Union[str, Path]) -> Path:
     """Write ``rows`` (``ROW_FIELDS`` dicts) to ``out`` as CSV (extra keys dropped)."""
-    outp = Path(out)
-    outp.parent.mkdir(parents=True, exist_ok=True)
-    with open(outp, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, ROW_FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
-    return outp
+    return write_csv(rows, out, ROW_FIELDS, extrasaction="ignore")
 
 
 __all__ = [

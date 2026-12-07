@@ -20,7 +20,14 @@ from vagrant_moses import memmap as mm
 from .header import parse_sid_header
 from .oracle import SidtraceUnavailable, cached_sidtrace, play_source, raise_cycles
 from .jobs import deadline, results
-from .survey import ORACLE_ARGS, _err, load_render, load_tunes, oracle_cache
+from .survey import (
+    ORACLE_ARGS,
+    _err,
+    add_check_commands,
+    load_render,
+    load_tunes,
+    oracle_cache,
+)
 
 SOURCES = ("video_irq", "cia_irq", "nmi")
 PREDICTED = {"pal_video": "video_irq", "ntsc_video": "video_irq"}
@@ -78,11 +85,14 @@ def verdict(pred_source, pred_cpf, meas, frame):
     return "agree" if abs(expect - meas["calls"]) <= max(1.0, pred_cpf) else "rate"
 
 
+def _tune_row(tune) -> dict:
+    """The identifying columns of ``tune``'s first song."""
+    return {"key": f"{tune['md5']}_1", "path": tune["path"], "player": tune["player"]}
+
+
 def _failed(job, error):
     """The row of a :func:`check` job whose worker raised or died."""
-    _, tune, *_ = job
-    row = {"key": f"{tune['md5']}_1", "path": tune["path"], "player": tune["player"]}
-    return dict(row, verdict="cadence_error", error=_err(error))
+    return dict(_tune_row(job[1]), verdict="cadence_error", error=_err(error))
 
 
 def check(job):
@@ -91,7 +101,7 @@ def check(job):
     data = Path(sid_path).read_bytes()
     ntsc = (parse_sid_header(data).flags >> 2) & 3 == 2
     frame = mm.NTSC.cycles_per_frame if ntsc else mm.PAL.cycles_per_frame
-    row = {"key": f"{tune['md5']}_1", "path": tune["path"], "player": tune["player"]}
+    row = _tune_row(tune)
     row["clock"] = "NTSC" if ntsc else "PAL"
     ocsv = Path(work) / "oracle" / f"{row['key']}.csv.zst"
     try:
@@ -163,18 +173,10 @@ def report(results_csv):
 def main(argv=None):
     """``python -m pysidtracker.cadence_check {run,report}``."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("run", help=run.__doc__)
-    p.add_argument("hvsc")
-    p.add_argument("tunes", nargs="+", help="survey tunes.csv files")
-    p.add_argument("--work", required=True)
-    p.add_argument("--out", help="results CSV (default WORK/cadence.csv)")
+    _, p = add_check_commands(
+        ap, run, report, out="cadence.csv", seconds=int, timeout=300
+    )
     p.add_argument("--cadence", default=DEFAULT_CADENCE, help="module:function")
-    p.add_argument("--seconds", type=int, default=10)
-    p.add_argument("--timeout", type=float, default=300)
-    p.add_argument("--jobs", type=int, default=os.cpu_count())
-    p = sub.add_parser("report", help=report.__doc__)
-    p.add_argument("results")
     a = ap.parse_args(argv)
     if a.cmd == "run":
         kw = {"seconds": a.seconds, "timeout": a.timeout, "jobs": a.jobs}

@@ -37,6 +37,9 @@ def test_cpu_history_matches(name, engines):
     assert native == python and native
 
 
+@pytest.mark.strain_exempt(
+    reason="asserts the native and Python engines decode the same frames and writes"
+)
 @pytest.mark.parametrize("name", TUNES)
 def test_provenance_matches(name, engines):
     def trace():

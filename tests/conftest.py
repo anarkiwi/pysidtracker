@@ -10,6 +10,13 @@ from pysidtracker.testing import SONGLENGTHS
 pytest_plugins = ["pytester"]
 
 
+def pytest_configure(config):
+    """Leave the pysayme gate out of ``--strain`` runs: it covers no package code,
+    so the strainer would count it as a redundant test."""
+    if config.getoption("strain", False):
+        config.option.pysayme = False
+
+
 class Songlengths:
     """A synthetic HVSC ``Songlengths.md5`` under ``root``, the ``$HVSC`` tree."""
 

@@ -1,14 +1,17 @@
 """Shared MOS 6502 primitives the ``py*`` players and readers reinvented.
 
-Instruction lengths, opcode-class sets, the two binary-mode ALU ops, a SID
-write-capturing flat memory, and a linear-disassembly walker -- the small pieces
-every faithful 6502 transcription in the family needs, in one place.
+Instruction lengths, opcode-class sets, a SID write-capturing flat memory, and
+re-exports of jennings' ALU ops (``adc``, ``sbc``, ``s8``) and linear-disassembly
+walker (``walk_until``): the small pieces every faithful 6502 transcription in the
+family needs, in one place.
 """
 
 from __future__ import annotations
 
-from typing import Collection, Iterator, List, Optional, Set, Tuple
+from typing import Collection, List, Optional, Set, Tuple
 
+from jennings.isa import adc, s8, sbc  # pylint: disable=unused-import
+from jennings.isa import walk as walk_until  # pylint: disable=unused-import
 from jennings.opcodes import MODE_LEN, OPCODES
 
 from .registers import SID_BASE, SID_REG_COUNT
@@ -105,24 +108,6 @@ def is_zp_store(opcode: int) -> bool:
     return opcode in ZP_STORE_OPS
 
 
-def s8(byte: int) -> int:
-    """Reinterpret ``byte`` as a signed 8-bit integer (the 6502 sign test)."""
-    byte &= 0xFF
-    return byte - 0x100 if byte & 0x80 else byte
-
-
-def adc(a: int, value: int, carry: int) -> Tuple[int, int]:
-    """6502 ADC (binary mode): ``a + value + carry`` -> ``(byte, carry_out)``."""
-    total = (a & 0xFF) + (value & 0xFF) + (carry & 1)
-    return total & 0xFF, 1 if total > 0xFF else 0
-
-
-def sbc(a: int, value: int, carry: int) -> Tuple[int, int]:
-    """6502 SBC (binary mode): ``a - value - (1-carry)`` -> ``(byte, carry_out)``."""
-    total = (a & 0xFF) - (value & 0xFF) - (1 - (carry & 1))
-    return total & 0xFF, 1 if total >= 0 else 0
-
-
 class SidWriteCapturingMemory:
     """A flat 64 KiB 6502 memory that records writes into the SID register band.
 
@@ -159,24 +144,6 @@ class SidWriteCapturingMemory:
         return out
 
 
-def walk_until(mem, addr: int, stop_ops, budget: int = 256) -> Iterator[int]:
-    """Yield instruction start addresses from ``addr`` via :data:`OP_LEN`.
-
-    Walks linearly, yielding each instruction's start address (including the
-    first opcode found in ``stop_ops``, after which it stops), for at most
-    ``budget`` instructions or until it runs off the end of ``mem``.
-    """
-    pc = addr
-    for _ in range(budget):
-        if not 0 <= pc < len(mem):
-            return
-        op = mem[pc]
-        yield pc
-        if op in stop_ops:
-            return
-        pc += OP_LEN[op]
-
-
 def disasm_len(opcode: int) -> Optional[int]:
     """The byte length of ``opcode`` (1/2/3), or ``None`` if out of range."""
     if 0 <= opcode < len(OP_LEN):
@@ -193,7 +160,8 @@ OP_INX = 0xE8
 RETURN_OPS = frozenset((0x00, 0x40, 0x60, 0x6C))
 
 
-def _word(image, addr: int) -> int:
+def peek_word(image, addr: int) -> int:
+    """The little-endian word at ``addr`` of ``image`` (anything with ``peek``)."""
     return image.peek(addr) | (image.peek(addr + 1) << 8)
 
 
@@ -205,7 +173,7 @@ def follow_jmp(image, addr: int) -> int:
     seen: Set[int] = set()
     while image.peek(addr) == OP_JMP and addr not in seen:
         seen.add(addr)
-        addr = _word(image, addr + 1)
+        addr = peek_word(image, addr + 1)
     return addr
 
 
@@ -223,7 +191,7 @@ def walk_calls(
             return addr
         seen.add(addr)
         op = image.peek(addr)
-        target = _word(image, addr + 1)
+        target = peek_word(image, addr + 1)
         if op == OP_JMP:
             addr = target
             continue
@@ -254,7 +222,7 @@ def track_x(image, target: int, x: int, goal: int, budget: int = 8) -> Tuple[int
             x = image.peek(target + 1)
             target = (target + 2) & 0xFFFF
         elif op == OP_JMP:
-            target = _word(image, target + 1)
+            target = peek_word(image, target + 1)
         else:
             return x, False
     return x, False
@@ -280,7 +248,7 @@ def called_x_values(image, start: int, goal: int, budget: int = 16) -> Tuple[int
             x = (x + 1) & 0xFF
             pc += 1
         elif op in (OP_JSR, OP_JMP):
-            x, hit = track_x(image, _word(image, pc + 1), x, goal)
+            x, hit = track_x(image, peek_word(image, pc + 1), x, goal)
             if not hit:
                 break
             out.append(x)

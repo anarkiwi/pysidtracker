@@ -12,9 +12,7 @@ from pysidtracker.errors import SidParseError
 from pysidtracker.image import SidImage
 from pysidtracker import survey
 
-from .helpers import assemble
-
-ORG = 0x1000
+from .helpers import ORG, assemble
 
 TOY_TALLY = (
     "init:\n  SEC\n  LDX #0\n  RTS\n"

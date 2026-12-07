@@ -9,15 +9,11 @@ pointers. RSID tunes boot from the fetched ``roms.poweron_writes``.
 from __future__ import annotations
 
 from vagrant_moses import c64
+from vagrant_moses.c64 import BASIC_END_POINTERS, BASIC_START_POINTER
 from vagrant_moses.memmap import SID_BASE, SID_LAST
 
 #: ``psiddrv::install`` clears ``$0000-$03FE`` (``0x3FF`` bytes) before a PSID runs.
 PSID_DRIVER_CLEARED = 0x3FF
-#: The BASIC LOAD pointers ``SidTuneBase::placeSidTuneInC64mem`` sets: the load end
-#: in ``$2D``/``$2F``/``$31`` (variables / arrays / strings start) and ``$AE``, the
-#: load start in ``$AC``.
-BASIC_END_POINTERS = (0x2D, 0x2F, 0x31, 0xAE)
-BASIC_START_POINTER = 0xAC
 
 
 def ram_pattern() -> bytearray:

@@ -8,17 +8,9 @@ from pysidtracker.playspec import SpecPlayer, elaborate, load, parse
 from pysidtracker.playspec import smt
 from pysidtracker.playspec.unnative import count_natives, equivalent, unnative
 
-from .helpers import assemble, build_psid
+from .helpers import ORG as BASE
+from .helpers import assembled_psid as tune
 from .test_playspec import NATIVE_SPEC
-
-BASE = 0x1000
-
-
-def tune(source, wrapped=False):
-    """``(psid, labels, play address)`` of the assembled ``source``."""
-    code, labels = assemble(source, BASE)
-    play = labels["wrap" if wrapped else "play"]
-    return build_psid(code, BASE, init=labels["init"], play=play), labels, play
 
 
 def players(source, binding, wrapped=False):

@@ -66,6 +66,8 @@ dev = [
     # Decompress the sidtrace oracle's zstd CSV traces (oracle comparison tests).
     "zstandard>=0.21",
     "tqdm>=4",
+    # Fails CI on code duplicating a dependency's functions or constants, or the project's.
+    "pysayme>=0.6.0",
 ]
 
 [project.scripts]
@@ -136,6 +138,22 @@ source = ["pysidtracker"]
 [tool.coverage.report]
 fail_under = 85
 show_missing = true
+
+[tool.pysayme]
+roots = ["src", "tests", "tools"]
+behaviour = true
+vectorize = true
+
+[tool.pysayme.allow]
+"src/pysidtracker/audio.py:render_wav -> networkx:write_graphml_lxml" = "renders SID register frames to samples and writes a WAV; only the shape of forwarding keyword options to a worker and writing its result is shared with GraphML output"
+"src/pysidtracker/automaton.py:number_chains -> src/pysidtracker/automaton.py:minimise" = "minimise walks succ chains keeping the path and where a cycle closes, to hash-cons classes; number_chains only numbers each chain's nodes, so minimise cannot call it"
+"src/pysidtracker/gridcmp.py:compare -> src/pysidtracker/gridcmp.py:verdict_lead" = "compare returns the raw (lead, bad mask, first) of the latest-first-mismatch shift over the whole grids; verdict_lead cuts to the compared frames, checks whole-song cover and also reports the fewest-bad shift"
+"src/pysidtracker/image.py:SidImage.find -> src/pysidtracker/image.py:SidImage.find_all" = "one-line methods over two _scan kernels, the first hit and every hit; only the default start at the load address is shared"
+"src/pysidtracker/pathdiff.py:relevant -> src/pysidtracker/pathdiff.py:trace" = "each sends one side to the CPU or the Python backend of a different analysis: path traces (cpu_paths/py_paths) and register relevance (cpu_relevant/py_relevant)"
+"src/pysidtracker/playspec/chains.py:_lines -> src/pysidtracker/playspec/chains.py:find" = "_lines keeps only the lane uses in each link's own unit (the lines a fused unit rewrites); find reports the line of every use"
+"src/pysidtracker/playspec/lower.py:Lowerer.fn_borrow -> src/pysidtracker/playspec/lower.py:Lowerer.fn_carry" = "different builtins over the shared _carry_args: carry out of a + b (+ c) compares the sum with a and the all-ones word; borrow out of a - b (- c) compares the operands"
+"src/pysidtracker/playspec/syntax.py:_ToAst.control -> src/pysidtracker/playspec/syntax.py:_ToAst.machine" = "lark callbacks of two grammar rules with different optional headers: a control's cell and mask, a machine's index and bounds"
+"tests/test_playspec_event_examples.py:pulse_table -> tests/test_playspec_sw_objects.py:table" = "the sw_objects table fills spare row bytes with noise and makes jumps that land mid-row, which the hand-written pulse loop the event example is checked against does not decode"
 
 [tool.black]
 line-length = 88

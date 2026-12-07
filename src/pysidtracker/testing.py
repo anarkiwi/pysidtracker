@@ -50,6 +50,7 @@ from .d64 import D64File, read_d64
 from .errors import IncompleteComparison, SidError
 from .formats import start_subtune
 from .gridcmp import verdict_lead
+from .source import read_bytes
 from .oracle import (
     SIDTRACE_IMAGE,
     aligned_match,
@@ -501,9 +502,7 @@ def song_length(
     :data:`~pysidtracker.oracle.DEFAULT_SECONDS`."""
     from .survey import song_seconds
 
-    data = (
-        bytes(tune) if isinstance(tune, (bytes, bytearray)) else Path(tune).read_bytes()
-    )
+    data = read_bytes(tune)
     if song is None:
         song = start_subtune(data) + 1
     root = songlengths_root(hvsc, local_env)
@@ -519,9 +518,7 @@ def song_frames(
     :func:`~pysidtracker.cadence.playroutine_cadence`
     (:func:`~pysidtracker.oracle.play_calls`). Every render comparison covers this.
     """
-    data = (
-        bytes(tune) if isinstance(tune, (bytes, bytearray)) else Path(tune).read_bytes()
-    )
+    data = read_bytes(tune)
     seconds = song_length(data, song, hvsc=hvsc, local_env=local_env)
     return play_calls(data, seconds, song)
 

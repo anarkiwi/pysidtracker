@@ -11,6 +11,7 @@ from pysidtracker.errors import SidParseError
 from pysidtracker.testing import resolve_tune
 
 from .helpers import build_prg, build_psid, build_psid_embedded_load
+from .helpers import lda_sta as sta
 
 LOAD = 0x1000
 PAL = reg.PAL_CYCLES_PER_FRAME
@@ -20,11 +21,6 @@ ACK_VIC = bytes((0x0E, 0x19, 0xD0))  # ASL $D019
 ACK_CIA2 = bytes((0xAD, 0x0D, 0xDD))  # LDA $DD0D
 
 
-def sta(value, addr):
-    """LDA #value ; STA addr."""
-    return bytes((0xA9, value, 0x8D, addr & 0xFF, addr >> 8))
-
-
 def vector(addr_lo, target):
     """Store ``target`` to the little-endian vector at ``addr_lo``."""
     return sta(target & 0xFF, addr_lo) + sta(target >> 8, addr_lo + 1)
@@ -32,7 +28,7 @@ def vector(addr_lo, target):
 
 def latch(value, base=mm.CIA1_BASE):
     """Program Timer A's latch."""
-    return sta(value & 0xFF, base + 4) + sta(value >> 8, base + 5)
+    return vector(base + 4, value)
 
 
 def psid(init, play=PLAY_SID, **kwargs):

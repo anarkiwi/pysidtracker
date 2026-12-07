@@ -12,7 +12,7 @@ from pysidtracker.playspec.pyexec import controls
 from pysidtracker.playspec import outorder as O
 from pysidtracker.playspec.emit import emit, isomorphic
 
-from .test_playspec_events import build, frames
+from .test_playspec_events import build, frames, rejects
 from .test_playspec_native import run_both, table_memory
 
 pytestmark = pytest.mark.strain_exempt(
@@ -133,8 +133,9 @@ def test_a_bit_field_that_is_not_declared_falls_back_to_the_nibble():
     ],
 )
 def test_bit_field_declarations_are_checked(decl, use, message):
-    with pytest.raises(SpecError, match=message):
-        build(f"spec b; {decl} machine m {{ step {{ {use} }} }} schedule {{ m; }}")
+    rejects(
+        f"spec b; {decl} machine m {{ step {{ {use} }} }} schedule {{ m; }}", message
+    )
 
 
 # -- tables and split cells -------------------------------------------------------------
@@ -227,8 +228,9 @@ def test_tables_address_rows_fields_and_sub_tables_as_hand_written_arithmetic(se
     ],
 )
 def test_table_declarations_and_uses_are_checked(decl, use, message):
-    with pytest.raises(SpecError, match=message):
-        build(f"spec t; {decl} machine m {{ step {{ {use} }} }} schedule {{ m; }}")
+    rejects(
+        f"spec t; {decl} machine m {{ step {{ {use} }} }} schedule {{ m; }}", message
+    )
 
 
 # -- latch and event chains -------------------------------------------------------------
@@ -363,8 +365,7 @@ def test_a_ramp_to_a_target_stops_there_and_flags_the_arrival_once_per_step():
 )
 def test_accumulator_declarations_are_checked(body, message):
     text = f"spec a; cell v: u16 @ 0x10; accum a: v {{ {body} }} machine m {{ step {{ fire frame; }} }} schedule {{ m; }}"
-    with pytest.raises(SpecError, match=message):
-        build(text)
+    rejects(text, message)
 
 
 # -- counters ---------------------------------------------------------------------------
