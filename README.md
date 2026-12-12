@@ -12,7 +12,10 @@ API.
 
 ## Components
 
-- `parse_sid_header` / `SidHeader` — PSID/RSID container header parsing.
+- `parse_sid_header` / `SidHeader` / `write_psid` — PSID/RSID v1-v5 container
+  headers: v5 variable-length metadata, multi-SID layouts (`sid_addresses`,
+  up to 15 chips), panning (`sid_panning`, `panning`), FM OPL and embedded
+  song lengths.
 - `SidImage` — a loaded 64 KiB C64 memory image with absolute-addressed
   accessors, from a `.sid` container or a bare `.prg`.
 - `read_bytes` — path / `bytes` / file-like source dispatch.

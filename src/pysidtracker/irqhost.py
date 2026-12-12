@@ -37,7 +37,7 @@ from .oracle import (
 )
 from .player import MemPlayer
 from .reglog import RegWrite, register_writes_from_player
-from .poweron import PSID_DRIVER_CLEARED, place_tune
+from .poweron import PAL_FLAG, PSID_DRIVER_CLEARED, place_tune
 from .roms import poweron_writes
 
 _IRQ_I = 0x04
@@ -229,7 +229,7 @@ def _boot(
         for addr, data in poweron or KERNAL_VECTORS:
             ram[addr : addr + len(data)] = data
     video = 0 if machine.ntsc else 1
-    ram[0x02A6] = video
+    ram[PAL_FLAG] = video
     exception = labels["exception"]
     vectors = (labels["irqret"], exception, exception)
     for i, vector in enumerate(vectors[: 1 if rsid else 3]):
@@ -305,11 +305,11 @@ class InterruptHost:
         if header.is_rsid and header.flags & 0x02:
             raise SidParseError("RSID BASIC tunes need the BASIC interpreter")
         ntsc, tune_ntsc = _resolve_ntsc(image, clock)
-        extra = [0xD000 | b << 4 for b in (header.second_sid, header.third_sid) if b]
+        extra = header.sid_addresses[1:]
         model = reg.sid_model_for_flags(header.flags)
         models = [model] + [
-            {1: "6581", 2: "8580"}.get(header.flags >> shift & 3, model)
-            for shift in (6, 8)[: len(extra)]
+            {1: "6581", 2: "8580"}.get(code, model)
+            for code in header.sid_model_codes[1:]
         ]
         self._raw: List[tuple] = []
         self._events: List[Tuple[int, None, None, str]] = []
@@ -588,7 +588,7 @@ class TunePlayer(EmuPlayer):
         if header is None:
             raise self.error_class("cannot play a bare .prg: image has no SID header")
         init = header.init_address or header.real_load_address
-        self._sid = image.container + image.image
+        self._sid = image.container + image.image + header.song_length_bytes()
         self._subtune = subtune
         self._cadence: Optional[Cadence] = None
         self._hosted = None if header.play_address else InterruptPlayer(image, subtune)

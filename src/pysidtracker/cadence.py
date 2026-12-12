@@ -20,7 +20,7 @@ from .emu import access_cycle, live_ram, wire_mpu
 from .errors import EmulatorUnavailable, SidParseError
 from .header import RSID_MAGIC
 from .image import SidImage
-from .poweron import psid_init_bank
+from .poweron import PAL_FLAG, psid_init_bank
 
 # A CIA Timer-A latch below this is a lo-byte-only artefact, not a play period.
 _MIN_CIA_LATCH = 0x100
@@ -228,7 +228,7 @@ class _Machine:
         self.frames = [0x1FF]
         self.opaque = set()
         self.dirty = True
-        extra = [0xD000 | b << 4 for b in (header.second_sid, header.third_sid) if b]
+        extra = header.sid_addresses[1:]
         self.mem.subscribe_to_write(
             [*range(mm.SID_BASE, mm.SID_LAST + 1)]
             + [a + o for a in extra for o in range(reg.SID_REG_COUNT)],
@@ -324,7 +324,7 @@ class _Machine:
         tune_ntsc = ntsc if clock_bits in (0, 3) else clock_bits == 2
         tune = bytes(ram[self.span])
         ram[0:0x400] = bytes(0x400)
-        ram[0x02A6] = 0 if ntsc else 1
+        ram[PAL_FLAG] = 0 if ntsc else 1
         ram[mm.RAM_IRQ_VECTOR_LO : mm.RAM_NMI_VECTOR_HI + 1] = (
             _word(base + _IRQRET) + _word(base + _EXCEPTION) * 2
             if header.is_psid
