@@ -4,7 +4,7 @@ import pytest
 
 from vagrant_moses import memmap as mm
 
-from pysidtracker import irqhost
+from pysidtracker import irqhost, pack_multi_sid_config
 from pysidtracker import registers as reg
 from pysidtracker.errors import SidParseError
 from pysidtracker.irqhost import (
@@ -240,3 +240,17 @@ def test_tune_player_without_an_entered_interrupt_is_unplayable(src):
 def test_tune_player_rejects_a_bare_prg():
     with pytest.raises(_TuneError, match="bare .prg"):
         _Tune(b"\x00\x10\x60")
+
+
+def test_v5_multi_sid_layout_maps_every_chip():
+    src = (
+        QUIET
+        + "".join(
+            f"  LDA #${n + 1:02X}\n  STA ${a + 0x18:04X}\n"
+            for n, a in enumerate((0xD400, 0xD500, 0xDE00, 0xDF00))
+        )
+        + "  RTS\n"
+    )
+    config, _ = pack_multi_sid_config(4, 6)
+    _, rows = _run(src, seconds=0.05, version=5, second_sid=config)
+    assert [_writes(rows, 0x18, chip)[-1][1] for chip in range(4)] == [1, 2, 3, 4]

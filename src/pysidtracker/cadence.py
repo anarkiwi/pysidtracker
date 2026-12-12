@@ -228,7 +228,7 @@ class _Machine:
         self.frames = [0x1FF]
         self.opaque = set()
         self.dirty = True
-        extra = [0xD000 | b << 4 for b in (header.second_sid, header.third_sid) if b]
+        extra = header.sid_addresses[1:]
         self.mem.subscribe_to_write(
             [*range(mm.SID_BASE, mm.SID_LAST + 1)]
             + [a + o for a in extra for o in range(reg.SID_REG_COUNT)],

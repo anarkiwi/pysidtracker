@@ -96,7 +96,7 @@ class SidImage:
     def from_sid(cls, data: bytes) -> "SidImage":
         """Load a PSID/RSID container into a 64 KiB image."""
         header = parse_sid_header(data)
-        image = bytes(data[header.data_start :])
+        image = bytes(data[header.data_start : len(data) - header.trailer_size])
         container = bytes(data[: header.data_start])
         load = header.real_load_address
         return cls._place(image, load, header, container)

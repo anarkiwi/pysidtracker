@@ -19,6 +19,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from .errors import SidFormatError
+from .panning import MAX_SIDS, panning_from_flags
 
 PSID_MAGIC = b"PSID"
 RSID_MAGIC = b"RSID"
@@ -38,9 +39,29 @@ _AUTHOR_POS = 0x36
 _RELEASED_POS = 0x56
 _STR_LEN = 0x20
 _FLAGS_POS = 0x76
-_SECOND_SID_POS = 0x7A  # v3+: address byte of the 2nd SID (0 => single SID)
-_THIRD_SID_POS = 0x7B  # v4+: address byte of the 3rd SID
+_SECOND_SID_POS = 0x7A  # v3-v4: 2nd SID address byte; v5: multiSidConfig
+_THIRD_SID_POS = 0x7B  # v4: 3rd SID address byte; v5: sidAddressConfigStart
 _V2_HEADER_LEN = 0x7C  # PSID/RSID v2 header size (data follows immediately)
+_META_LEN = 3 * _STR_LEN  # v5: name, author and released share this area
+
+SID1_BASE = 0xD400
+FLAG_SONG_LENGTHS = 1 << 10  # v5: song-length table appended after the payload
+FLAG_FM_OPL = 1 << 11  # v5: needs an SFX Sound Expander compatible OPL at $DFxx
+_SONG_LENGTH_SIZE = 4
+# v5 multiSidConfig bits 4-7: the address steps applied cyclically from SID #1.
+_V5_STEPS = {
+    0: (0x20,),
+    1: (0x40,),
+    2: (0x80,),
+    3: (0x100,),
+    4: (0x20, 0x60),
+    5: (0x20, 0xE0),
+    6: (0x100, 0x300),
+}
+_LOW_SID_LAST = 0xD7E0
+_HIGH_SID_FIRST = 0xDE00
+_HIGH_SID_LAST = 0xDFE0
+_OPL_PAGE = 0xDF00
 
 
 def _u16be(data: bytes, pos: int) -> int:
@@ -62,6 +83,128 @@ def encode_cstr(text: str, size: int, pad: bytes = b"\x00") -> bytes:
     if len(raw) >= size:
         raise SidFormatError(f"string {text!r} does not fit in {size} bytes")
     return raw.ljust(size, pad)
+
+
+def valid_sid_address_byte(value: int) -> bool:
+    """True for a header SID address byte (``$Dxx0``'s middle) the spec allows:
+    an even value in ``0x42-0x7E`` ($D420-$D7E0) or ``0xE0-0xFE`` ($DE00-$DFE0)."""
+    return not value & 1 and (0x42 <= value <= 0x7E or 0xE0 <= value <= 0xFE)
+
+
+def v5_sid_addresses(config: int, start: int = 0) -> tuple:
+    """Every SID base a v5 ``multiSidConfig`` address configuration generates,
+    SID #1 at $D400 first, capped at :data:`MAX_SIDS`.
+
+    ``config`` is ``multiSidConfig`` bits 4-7 and ``start`` the
+    ``sidAddressConfigStart`` byte (an invalid one selects the standard start).
+    Raises :class:`SidFormatError` for a reserved configuration.
+    """
+    steps = _V5_STEPS.get(config)
+    if steps is None:
+        raise SidFormatError(f"reserved v5 SID address configuration {config}")
+    addrs = [SID1_BASE]
+    if valid_sid_address_byte(start):
+        addr, index = 0xD000 | start << 4, 0
+    else:
+        addr, index = _advance(SID1_BASE, steps[0]), 1
+    while addr is not None and len(addrs) < MAX_SIDS:
+        addrs.append(addr)
+        addr = _advance(addr, steps[index % len(steps)])
+        index += 1
+    return tuple(addrs)
+
+
+def _advance(addr: int, step: int):
+    nxt = addr + step
+    if addr <= _LOW_SID_LAST < nxt:
+        nxt += _HIGH_SID_FIRST - (_LOW_SID_LAST + 0x20)
+    return nxt if nxt <= _HIGH_SID_LAST else None
+
+
+def pack_multi_sid_config(count: int, config: int, start: int = 0) -> tuple:
+    """The v5 ``(multiSidConfig, sidAddressConfigStart)`` bytes for ``count`` SIDs
+    on address ``config``; ``(0, 0)`` for a single SID."""
+    if count <= 1:
+        return 0, 0
+    if len(v5_sid_addresses(config, start)) < count:
+        raise SidFormatError(
+            f"v5 SID address configuration {config} cannot place {count} SIDs"
+        )
+    return count | config << 4, start
+
+
+def decode_v5_metadata(area: bytes):
+    """``(name, author, released)`` from a v5 96-byte metadata area, or ``None``
+    when the variable-length layout does not yield three non-empty fields (the
+    reader then falls back to the fixed 32-byte fields)."""
+    fields, pos = [], 0
+    for index in range(3):
+        while index and pos < len(area) and area[pos] == 0:
+            pos += 1
+        end = area.find(b"\0", pos)
+        if end < 0:
+            end = len(area) if index == 2 else -1
+        if end <= pos:
+            return None
+        fields.append(area[pos:end].decode("latin-1"))
+        pos = end
+    return tuple(fields)
+
+
+def encode_v5_metadata(name: str, author: str, released: str) -> bytes:
+    """The 96-byte v5 metadata area for the three strings, laid out as the
+    spec's writer recommendation places them."""
+    raws = [t.encode("latin-1", "replace") for t in (name, author, released)]
+    n, a, r = (len(raw) for raw in raws)
+    long_field = max(n, a, r) > _STR_LEN
+    if long_field and (n + a + r + 2 > _META_LEN or not all(raws)):
+        raise SidFormatError(
+            f"v5 metadata {name!r}, {author!r}, {released!r} does not fit"
+        )
+    author_at, released_at = _STR_LEN, 2 * _STR_LEN
+    if long_field and r <= _STR_LEN and n + a + 2 <= 2 * _STR_LEN:
+        author_at = n + 1 + (2 * _STR_LEN - n - a - 2) // 2
+    elif long_field and n < _STR_LEN and a + r + 1 <= 2 * _STR_LEN:
+        released_at = _META_LEN - r
+    elif long_field:
+        author_at = n + 1 + (_META_LEN - n - a - r - 2) // 2
+        released_at = _META_LEN - r
+    area = bytearray(_META_LEN)
+    for at, raw in zip((0, author_at, released_at), raws):
+        area[at : at + len(raw)] = raw
+    return bytes(area)
+
+
+def _bcd(value: int) -> int:
+    digits = [value >> shift & 0xF for shift in (12, 8, 4, 0)]
+    if max(digits) > 9:
+        raise SidFormatError(f"song length word {value:#06x} is not BCD")
+    return int("".join(map(str, digits)))
+
+
+def decode_song_lengths(table: bytes) -> tuple:
+    """Milliseconds per song from a v5 song-length table (4 bytes a song:
+    BCD ``MMSS`` then BCD ``0mmm``)."""
+    out = []
+    for pos in range(0, len(table), _SONG_LENGTH_SIZE):
+        mmss, millis = _bcd(_u16be(table, pos)), _bcd(_u16be(table, pos + 2))
+        if mmss % 100 > 59 or millis > 999:
+            raise SidFormatError(f"song length {mmss:04d}.{millis:04d} out of range")
+        out.append(((mmss // 100) * 60 + mmss % 100) * 1000 + millis)
+    return tuple(out)
+
+
+def encode_song_lengths(lengths) -> bytes:
+    """The v5 song-length table for ``lengths`` in milliseconds (the inverse of
+    :func:`decode_song_lengths`)."""
+    out = bytearray()
+    for ms in lengths:
+        minutes, rest = divmod(int(ms), 60_000)
+        if not 0 <= minutes <= 99:
+            raise SidFormatError(f"song length {ms} ms out of range")
+        seconds, millis = divmod(rest, 1000)
+        out += bytes.fromhex(f"{minutes:02d}{seconds:02d}0{millis:03d}")
+    return bytes(out)
 
 
 # Back-compat alias for the private name earlier callers imported.
@@ -95,6 +238,7 @@ class SidHeader:
     real_load_address: int
     data_start: int
     speed: int = 0
+    song_lengths: tuple = ()
 
     def cia_speed(self, song: int) -> bool:
         """True when song ``song`` (0-based) plays on a CIA timer rather than the
@@ -116,8 +260,58 @@ class SidHeader:
 
     @property
     def is_multi_sid(self) -> bool:
-        """True if the header advertises a 2nd/3rd/4th SID chip."""
-        return self.version >= 3 and (self.second_sid != 0 or self.third_sid != 0)
+        """True if the header advertises more than one SID chip."""
+        return len(self.sid_addresses) > 1
+
+    @property
+    def sid_addresses(self) -> tuple:
+        """Base address of every SID chip the header describes, $D400 first.
+
+        v3/v4 name the 2nd/3rd SID directly (an invalid byte, or a 3rd equal to
+        the 2nd, means no such chip); v5 generates them from ``multiSidConfig``
+        and ``sidAddressConfigStart``.
+        """
+        return tuple(addr for addr, _ in self._chips())
+
+    @property
+    def sid_model_codes(self) -> tuple:
+        """The 2-bit ``flags`` SID-model code of each chip in :attr:`sid_addresses`
+        order: v3/v4 give the 2nd and 3rd their own (bits 6-7, 8-9), v5 gives every
+        chip the 1st's (bits 4-5)."""
+        return tuple(code for _, code in self._chips())
+
+    def _chips(self) -> list:
+        first = self.flags >> 4 & 3
+        if self.version >= 5:
+            return [(a, first) for a in _v5_layout(self.second_sid, self.third_sid)]
+        chips = [(SID1_BASE, first)]
+        extra = zip((self.second_sid, self.third_sid), (6, 8))
+        for value, shift in list(extra)[: max(0, self.version - 2)]:
+            addr = 0xD000 | value << 4
+            if valid_sid_address_byte(value) and addr not in dict(chips):
+                chips.append((addr, self.flags >> shift & 3))
+        return chips
+
+    @property
+    def sid_panning(self) -> str:
+        """``L``/``C``/``R`` per chip from the v5 panning layout and mode
+        (``flags`` bits 6-9); earlier versions use the standard direct layout."""
+        flags = self.flags if self.version >= 5 else 0
+        return panning_from_flags(flags, len(self.sid_addresses))
+
+    @property
+    def fm_opl(self) -> bool:
+        """True when a v5 header needs an FM OPL chip at $DF00-$DFFF."""
+        return self.version >= 5 and bool(self.flags & FLAG_FM_OPL)
+
+    @property
+    def trailer_size(self) -> int:
+        """Bytes of v5 song-length table following the C64 payload."""
+        return _SONG_LENGTH_SIZE * len(self.song_lengths)
+
+    def song_length_bytes(self) -> bytes:
+        """The encoded song-length table a v5 file appends after its payload."""
+        return encode_song_lengths(self.song_lengths)
 
     def replace(self, **fields) -> "SidHeader":
         """A copy with ``fields`` changed and every other field kept
@@ -128,7 +322,8 @@ class SidHeader:
         """Serialise this header back to its container bytes (inverse of parse).
 
         Produces a ``data_offset``-length header (at least a v2 header) whose
-        fields re-parse to equal values via :func:`parse_sid_header`.
+        fields re-parse to equal values via :func:`parse_sid_header`; a v5 file's
+        song-length table (:meth:`song_length_bytes`) follows the payload.
         """
         size = max(_V2_HEADER_LEN, self.data_offset)
         return _pack_header(
@@ -174,9 +369,13 @@ def parse_sid_header(data: bytes) -> SidHeader:
     songs = _u16be(data, _SONGS_POS)
     start_song = _u16be(data, _START_SONG_POS)
     speed = int.from_bytes(data[_SPEED_POS : _SPEED_POS + 4], "big")
-    name = _decode_str(data[_NAME_POS : _NAME_POS + _STR_LEN])
-    author = _decode_str(data[_AUTHOR_POS : _AUTHOR_POS + _STR_LEN])
-    released = _decode_str(data[_RELEASED_POS : _RELEASED_POS + _STR_LEN])
+    meta = decode_v5_metadata(data[_NAME_POS : _NAME_POS + _META_LEN])
+    if version < 5 or meta is None:
+        meta = tuple(
+            _decode_str(data[pos : pos + _STR_LEN])
+            for pos in (_NAME_POS, _AUTHOR_POS, _RELEASED_POS)
+        )
+    name, author, released = meta
     flags = (
         _u16be(data, _FLAGS_POS) if version >= 2 and len(data) >= _FLAGS_POS + 2 else 0
     )
@@ -193,6 +392,15 @@ def parse_sid_header(data: bytes) -> SidHeader:
             raise SidFormatError("SID dataOffset points past the end of the file")
         real_load = load_address
         data_start = data_offset
+
+    song_lengths = ()
+    if version >= 5:
+        _check_v5(flags, second_sid, third_sid)
+        if flags & FLAG_SONG_LENGTHS:
+            table = len(data) - _SONG_LENGTH_SIZE * songs
+            if table < data_start:
+                raise SidFormatError("song-length table overlaps the SID header")
+            song_lengths = decode_song_lengths(data[table:])
 
     return SidHeader(
         magic=magic,
@@ -212,7 +420,29 @@ def parse_sid_header(data: bytes) -> SidHeader:
         real_load_address=real_load,
         data_start=data_start,
         speed=speed,
+        song_lengths=song_lengths,
     )
+
+
+def _v5_layout(config: int, start: int) -> tuple:
+    count = config & 0xF
+    if count < 2:
+        return (SID1_BASE,)
+    return v5_sid_addresses(config >> 4, start)[:count]
+
+
+def _check_v5(flags: int, config: int, start: int) -> None:
+    count = config & 0xF
+    if count < 2:
+        return
+    addrs = _v5_layout(config, start)
+    if len(addrs) < count:
+        raise SidFormatError(
+            f"v5 header asks for {count} SIDs; its address configuration "
+            f"places {len(addrs)}"
+        )
+    if flags & FLAG_FM_OPL and any(a >= _OPL_PAGE for a in addrs):
+        raise SidFormatError("v5 multi-SID layout maps a SID into the FM OPL page")
 
 
 def _pack_u16be(buf: bytearray, pos: int, value: int) -> None:
@@ -250,9 +480,14 @@ def _pack_header(
     _pack_u16be(hdr, _SONGS_POS, songs)
     _pack_u16be(hdr, _START_SONG_POS, start_song)
     hdr[_SPEED_POS : _SPEED_POS + 4] = speed.to_bytes(4, "big")
-    hdr[_NAME_POS : _NAME_POS + _STR_LEN] = encode_cstr(name, _STR_LEN)
-    hdr[_AUTHOR_POS : _AUTHOR_POS + _STR_LEN] = encode_cstr(author, _STR_LEN)
-    hdr[_RELEASED_POS : _RELEASED_POS + _STR_LEN] = encode_cstr(released, _STR_LEN)
+    if version >= 5:
+        hdr[_NAME_POS : _NAME_POS + _META_LEN] = encode_v5_metadata(
+            name, author, released
+        )
+    else:
+        hdr[_NAME_POS : _NAME_POS + _STR_LEN] = encode_cstr(name, _STR_LEN)
+        hdr[_AUTHOR_POS : _AUTHOR_POS + _STR_LEN] = encode_cstr(author, _STR_LEN)
+        hdr[_RELEASED_POS : _RELEASED_POS + _STR_LEN] = encode_cstr(released, _STR_LEN)
     if version >= 2:
         _pack_u16be(hdr, _FLAGS_POS, flags)
     if version >= 3:
@@ -279,6 +514,9 @@ def write_psid(
     kind: str = "PSID",
     speed: int = 0,
     embed_load: bool = False,
+    second_sid: int = 0,
+    third_sid: int = 0,
+    song_lengths=None,
 ) -> bytes:
     """Assemble a PSID/RSID v2 container (the inverse of :func:`parse_sid_header`).
 
@@ -291,7 +529,19 @@ def write_psid(
     via ``real_load_address`` / ``data_start``. In both modes
     ``parse_sid_header(write_psid(...))`` reproduces the ``load``/``init``/
     ``play``/metadata inputs.
+
+    ``second_sid`` / ``third_sid`` are the raw ``+7A`` / ``+7B`` bytes (v5:
+    :func:`pack_multi_sid_config`). ``song_lengths`` (milliseconds, one per
+    song; v5 only) sets ``flags`` bit 10 and appends the song-length table.
     """
+    trailer = b""
+    if song_lengths is not None:
+        if version < 5 or len(song_lengths) != songs:
+            raise SidFormatError(
+                "song lengths need a v5 header and one length per song"
+            )
+        trailer = encode_song_lengths(song_lengths)
+        flags |= FLAG_SONG_LENGTHS
     magic = kind.encode("ascii") if isinstance(kind, str) else bytes(kind)
     if embed_load:
         image = struct.pack("<H", load & 0xFFFF) + bytes(image)
@@ -309,6 +559,10 @@ def write_psid(
         author=author,
         released=released,
         flags=flags,
+        second_sid=second_sid,
+        third_sid=third_sid,
         speed=speed,
     )
-    return header + bytes(image)
+    data = header + bytes(image) + trailer
+    parse_sid_header(data)
+    return data

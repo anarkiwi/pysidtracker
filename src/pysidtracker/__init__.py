@@ -131,13 +131,18 @@ from .fixtures import (
     sums_path,
     write_manifest,
 )
+from .panning import PanLayout, PanMode, panning_from_flags, sid_panning
 from .header import (
     PSID_MAGIC,
     RSID_MAGIC,
     SidHeader,
     decode_cstr,
+    decode_song_lengths,
     encode_cstr,
+    encode_song_lengths,
+    pack_multi_sid_config,
     parse_sid_header,
+    v5_sid_addresses,
     write_psid,
 )
 from .image import MEM_SIZE, SidImage, load_prefix, parse_prg, require_ram
@@ -567,6 +572,14 @@ __all__ = [
     "walk_until",
     "wire_mpu",
     "write_psid",
+    "decode_song_lengths",
+    "encode_song_lengths",
+    "pack_multi_sid_config",
+    "v5_sid_addresses",
+    "PanLayout",
+    "PanMode",
+    "panning_from_flags",
+    "sid_panning",
     "write_reglog",
     "Block",
     "NormInsn",
