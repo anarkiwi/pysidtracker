@@ -46,7 +46,6 @@ from typing import (
 )
 
 from vagrant_moses import memmap as mm
-from vagrant_moses.c64 import PAL_FLAG
 
 from . import registers as reg
 from .cadence import cadence_from_latch, playroutine_cadence
@@ -61,7 +60,13 @@ from .emu import (
 from .errors import SidError, SidParseError
 from .image import SidImage
 from .player import MemPlayer
-from .poweron import place_tune, power_on_ram, psid_init_bank, psid_play_bank
+from .poweron import (
+    PAL_FLAG,
+    place_tune,
+    power_on_ram,
+    psid_init_bank,
+    psid_play_bank,
+)
 from .source import read_bytes
 
 # preframr-sidtrace ``.sidwr.bin`` record: (clock, addr, reg, val).
