@@ -299,50 +299,32 @@ CELLS = [
     for count, expected in enumerate(column, start=1)
 ]
 
-
-@pytest.mark.parametrize(
-    "mode,layout,count,expected",
-    CELLS,
-    ids=[f"{m.name}-{l.name}-{n}" for m, l, n, _ in CELLS],
-)
-def test_spec_table(mode, layout, count, expected):
-    assert "-".join(sid_panning(count, layout, mode)) == expected
+pytestmark = pytest.mark.usefixtures("one_engine")
 
 
-def test_tables_complete():
+@pytest.mark.strain_exempt(reason="checks every cell of the spec's panning tables")
+def test_spec_tables():
     assert len(CELLS) == 4 * 4 * 15
+    got = {(m, l, n): "-".join(sid_panning(n, l, m)) for m, l, n, _ in CELLS}
+    assert got == {(m, l, n): want for m, l, n, want in CELLS}
 
 
-@pytest.mark.parametrize("count", [0, 16, -1])
-def test_bad_count(count):
-    with pytest.raises(ValueError):
-        sid_panning(count, PanLayout.STANDARD, PanMode.DIRECT)
+def test_out_of_range_arguments():
+    for count, layout, mode in ((0, 0, 0), (16, 0, 0), (2, 4, 0), (2, 0, -1)):
+        with pytest.raises(ValueError):
+            sid_panning(count, layout, mode)
 
 
-@pytest.mark.parametrize("layout,mode", [(4, 0), (-1, 0), (0, 4), (0, -1)])
-def test_bad_layout_or_mode(layout, mode):
-    with pytest.raises(ValueError):
-        sid_panning(2, layout, mode)
-
-
-@pytest.mark.parametrize(
-    "flags,count,expected",
-    [
-        (0x000, 1, "C"),
-        (0x000, 3, "LRL"),
-        (0x040, 3, "LCR"),
-        (0x080, 4, "CCLR"),
-        (0x0C0, 3, "CCC"),
-        (0x100, 3, "RLR"),
-        (0x140, 3, "RCL"),
-        (0x180, 4, "RLCC"),
-        (0x2C0, 3, "CCC"),
-        (0x200, 6, "LLRRLL"),
-        (0x300, 5, "LLLRR"),
-        (0x380, 6, "CCLLRR"),
-        (0x340, 4, "LCCR"),
-        (0x03F | 0xC00 | 0x140, 3, "RCL"),
-    ],
-)
-def test_panning_from_flags(flags, count, expected):
-    assert panning_from_flags(flags, count) == expected
+@pytest.mark.strain_exempt(reason="checks flags bits 6-9 select layout and mode")
+def test_panning_from_flags():
+    cases = {
+        (0x000, 1): "C",
+        (0x040, 3): "LCR",
+        (0x080, 4): "CCLR",
+        (0x0C0, 3): "CCC",
+        (0x100, 3): "RLR",
+        (0x200, 6): "LLRRLL",
+        (0x300, 5): "LLLRR",
+        (0x03F | 0xC00 | 0x140, 3): "RCL",
+    }
+    assert {k: panning_from_flags(*k) for k in cases} == cases

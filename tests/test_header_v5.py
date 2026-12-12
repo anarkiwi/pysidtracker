@@ -17,6 +17,8 @@ from pysidtracker.header import decode_v5_metadata, encode_v5_metadata
 
 from .helpers import build_psid
 
+pytestmark = pytest.mark.usefixtures("one_engine")
+
 # The spec's "Max SID chips" table (standard SID #2 start).
 MAX_SIDS = {0: 15, 1: 15, 2: 12, 3: 6, 4: 15, 5: 12, 6: 4}
 
@@ -38,12 +40,13 @@ def _v5(**kwargs):
     return write_psid(version=5, **fields)
 
 
-@pytest.mark.parametrize("config", sorted(MAX_SIDS))
-def test_standard_start_matches_spec_rows_and_maxima(config):
-    addrs = v5_sid_addresses(config)
-    assert addrs[: len(SPEC_ROWS[config])] == SPEC_ROWS[config]
-    assert len(addrs) == MAX_SIDS[config]
-    assert all(a <= 0xD7E0 or 0xDE00 <= a <= 0xDFE0 for a in addrs)
+@pytest.mark.strain_exempt(reason="checks the spec's address rows and maxima")
+def test_standard_start_matches_spec_rows_and_maxima():
+    for config, row in SPEC_ROWS.items():
+        addrs = v5_sid_addresses(config)
+        assert addrs[: len(row)] == row
+        assert len(addrs) == MAX_SIDS[config]
+        assert all(a <= 0xD7E0 or 0xDE00 <= a <= 0xDFE0 for a in addrs)
 
 
 def test_explicit_start_examples():
@@ -106,7 +109,7 @@ def test_v3_v4_address_bytes_validated():
     assert addrs(4, 0x42, 0xE0, 0x2D0).sid_panning == "LRL"
 
 
-def test_metadata_fallback_example_from_spec():
+def test_metadata_layouts():
     area = bytearray(96)
     area[0:32] = b"TitleThatIsExactly32OfCharacters"
     area[32:38] = b"Author"
@@ -120,9 +123,6 @@ def test_metadata_fallback_example_from_spec():
         "Author",
         "Released",
     )
-
-
-def test_long_metadata_layouts():
     name, author = "N" * 40, "A" * 20
     area = encode_v5_metadata(name, author, "R")
     assert area.index(b"A") == 41 + (64 - 40 - 20 - 2) // 2
@@ -152,6 +152,7 @@ def test_metadata_round_trips(name, author, released):
     assert parse_sid_header(header.to_bytes() + b"\x60").name == name
 
 
+@pytest.mark.strain_exempt(reason="checks the spec's song-length example values")
 def test_song_lengths_spec_example():
     table = bytes.fromhex("024405540116081001040158025904220143042302090617")
     lengths = decode_song_lengths(table)
@@ -159,14 +160,13 @@ def test_song_lengths_spec_example():
     assert encode_song_lengths(lengths) == table
 
 
-@pytest.mark.parametrize(
-    "table", ["0A000000", "00600000", "00001000", "000009A9"], ids=str
-)
-def test_song_lengths_reject_bad_bcd(table):
-    with pytest.raises(SidFormatError):
-        decode_song_lengths(bytes.fromhex(table))
+def test_song_lengths_reject_bad_bcd():
+    for table in ("0A000000", "00600000", "00001000", "000009A9"):
+        with pytest.raises(SidFormatError):
+            decode_song_lengths(bytes.fromhex(table))
 
 
+@pytest.mark.strain_exempt(reason="checks the table is cut from the loaded image")
 def test_song_lengths_excluded_from_payload():
     raw = _v5(songs=2, song_lengths=(1500, 61001), image=b"\xea\xea\x60")
     header = parse_sid_header(raw)

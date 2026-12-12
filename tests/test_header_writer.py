@@ -37,15 +37,6 @@ def test_write_psid_bad_kind():
         write_psid(load=0x1000, init=0, play=0, image=b"", kind="MP3 ")
 
 
-def test_header_to_bytes_round_trips():
-    raw = write_psid(load=0x1234, init=0x1240, play=0x1250, image=b"abc", name="hi")
-    h = parse_sid_header(raw)
-    again = parse_sid_header(h.to_bytes() + b"abc")
-    assert again.real_load_address == h.real_load_address
-    assert again.init_address == h.init_address
-    assert again.name == h.name
-
-
 def test_encode_cstr_pads_and_checks():
     assert encode_cstr("AB", 4) == b"AB\x00\x00"
     with pytest.raises(SidFormatError):

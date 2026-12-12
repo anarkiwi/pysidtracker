@@ -242,6 +242,8 @@ def test_tune_player_rejects_a_bare_prg():
         _Tune(b"\x00\x10\x60")
 
 
+@pytest.mark.usefixtures("one_engine")
+@pytest.mark.strain_exempt(reason="checks each v5 chip receives its own writes")
 def test_v5_multi_sid_layout_maps_every_chip():
     src = (
         QUIET
