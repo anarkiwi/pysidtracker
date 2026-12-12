@@ -18,6 +18,8 @@ import struct
 import dataclasses
 from dataclasses import dataclass
 
+from vagrant_moses import memmap as mm
+
 from .errors import SidFormatError
 from .panning import MAX_SIDS, panning_from_flags
 
@@ -44,7 +46,6 @@ _THIRD_SID_POS = 0x7B  # v4: 3rd SID address byte; v5: sidAddressConfigStart
 _V2_HEADER_LEN = 0x7C  # PSID/RSID v2 header size (data follows immediately)
 _META_LEN = 3 * _STR_LEN  # v5: name, author and released share this area
 
-SID1_BASE = 0xD400
 FLAG_SONG_LENGTHS = 1 << 10  # v5: song-length table appended after the payload
 FLAG_FM_OPL = 1 << 11  # v5: needs an SFX Sound Expander compatible OPL at $DFxx
 _SONG_LENGTH_SIZE = 4
@@ -58,10 +59,9 @@ _V5_STEPS = {
     5: (0x20, 0xE0),
     6: (0x100, 0x300),
 }
-_LOW_SID_LAST = 0xD7E0
-_HIGH_SID_FIRST = 0xDE00
-_HIGH_SID_LAST = 0xDFE0
-_OPL_PAGE = 0xDF00
+# A SID decodes in the SID window or an expansion-port I/O page, on a $20 boundary.
+_LOW_SID_LAST = mm.SID_LAST + 1 - mm.SID_STRIDE
+_HIGH_SID_LAST = mm.IO_LAST + 1 - mm.SID_STRIDE
 
 
 def _u16be(data: bytes, pos: int) -> int:
@@ -85,10 +85,18 @@ def encode_cstr(text: str, size: int, pad: bytes = b"\x00") -> bytes:
     return raw.ljust(size, pad)
 
 
+def _sid_address(value: int) -> int:
+    return mm.IO_BASE | value << 4
+
+
 def valid_sid_address_byte(value: int) -> bool:
-    """True for a header SID address byte (``$Dxx0``'s middle) the spec allows:
-    an even value in ``0x42-0x7E`` ($D420-$D7E0) or ``0xE0-0xFE`` ($DE00-$DFE0)."""
-    return not value & 1 and (0x42 <= value <= 0x7E or 0xE0 <= value <= 0xFE)
+    """True for a header SID address byte (``$Dxx0``'s middle) the spec allows: a
+    ``$20``-aligned SID above the first ($D420-$D7E0) or in the expansion-port I/O
+    pages ($DE00-$DFE0)."""
+    addr = _sid_address(value)
+    return addr % mm.SID_STRIDE == 0 and (
+        mm.SID_BASE < addr <= _LOW_SID_LAST or mm.IO1_BASE <= addr <= _HIGH_SID_LAST
+    )
 
 
 def v5_sid_addresses(config: int, start: int = 0) -> tuple:
@@ -102,11 +110,11 @@ def v5_sid_addresses(config: int, start: int = 0) -> tuple:
     steps = _V5_STEPS.get(config)
     if steps is None:
         raise SidFormatError(f"reserved v5 SID address configuration {config}")
-    addrs = [SID1_BASE]
+    addrs = [mm.SID_BASE]
     if valid_sid_address_byte(start):
-        addr, index = 0xD000 | start << 4, 0
+        addr, index = _sid_address(start), 0
     else:
-        addr, index = _advance(SID1_BASE, steps[0]), 1
+        addr, index = _advance(mm.SID_BASE, steps[0]), 1
     while addr is not None and len(addrs) < MAX_SIDS:
         addrs.append(addr)
         addr = _advance(addr, steps[index % len(steps)])
@@ -117,7 +125,7 @@ def v5_sid_addresses(config: int, start: int = 0) -> tuple:
 def _advance(addr: int, step: int):
     nxt = addr + step
     if addr <= _LOW_SID_LAST < nxt:
-        nxt += _HIGH_SID_FIRST - (_LOW_SID_LAST + 0x20)
+        nxt += mm.IO1_BASE - (mm.SID_LAST + 1)
     return nxt if nxt <= _HIGH_SID_LAST else None
 
 
@@ -284,10 +292,10 @@ class SidHeader:
         first = self.flags >> 4 & 3
         if self.version >= 5:
             return [(a, first) for a in _v5_layout(self.second_sid, self.third_sid)]
-        chips = [(SID1_BASE, first)]
+        chips = [(mm.SID_BASE, first)]
         extra = zip((self.second_sid, self.third_sid), (6, 8))
         for value, shift in list(extra)[: max(0, self.version - 2)]:
-            addr = 0xD000 | value << 4
+            addr = _sid_address(value)
             if valid_sid_address_byte(value) and addr not in dict(chips):
                 chips.append((addr, self.flags >> shift & 3))
         return chips
@@ -427,7 +435,7 @@ def parse_sid_header(data: bytes) -> SidHeader:
 def _v5_layout(config: int, start: int) -> tuple:
     count = config & 0xF
     if count < 2:
-        return (SID1_BASE,)
+        return (mm.SID_BASE,)
     return v5_sid_addresses(config >> 4, start)[:count]
 
 
@@ -441,7 +449,7 @@ def _check_v5(flags: int, config: int, start: int) -> None:
             f"v5 header asks for {count} SIDs; its address configuration "
             f"places {len(addrs)}"
         )
-    if flags & FLAG_FM_OPL and any(a >= _OPL_PAGE for a in addrs):
+    if flags & FLAG_FM_OPL and any(a >= mm.IO2_BASE for a in addrs):
         raise SidFormatError("v5 multi-SID layout maps a SID into the FM OPL page")
 
 

@@ -37,7 +37,7 @@ from .oracle import (
 )
 from .player import MemPlayer
 from .reglog import RegWrite, register_writes_from_player
-from .poweron import PAL_FLAG, PSID_DRIVER_CLEARED, place_tune
+from .poweron import PSID_DRIVER_CLEARED, place_tune
 from .roms import poweron_writes
 
 _IRQ_I = 0x04
@@ -229,7 +229,7 @@ def _boot(
         for addr, data in poweron or KERNAL_VECTORS:
             ram[addr : addr + len(data)] = data
     video = 0 if machine.ntsc else 1
-    ram[PAL_FLAG] = video
+    ram[mm.PALNTS] = video
     exception = labels["exception"]
     vectors = (labels["irqret"], exception, exception)
     for i, vector in enumerate(vectors[: 1 if rsid else 3]):

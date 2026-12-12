@@ -46,6 +46,7 @@ from typing import (
 )
 
 from vagrant_moses import memmap as mm
+from vagrant_moses.memmap import PALNTS as PAL_FLAG
 
 from . import registers as reg
 from .cadence import cadence_from_latch, playroutine_cadence
@@ -61,7 +62,6 @@ from .errors import SidError, SidParseError
 from .image import SidImage
 from .player import MemPlayer
 from .poweron import (
-    PAL_FLAG,
     place_tune,
     power_on_ram,
     psid_init_bank,

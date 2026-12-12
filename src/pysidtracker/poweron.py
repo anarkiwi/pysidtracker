@@ -9,17 +9,13 @@ pointers. RSID tunes boot from the fetched ``roms.poweron_writes``.
 from __future__ import annotations
 
 from vagrant_moses import c64
-from vagrant_moses.memmap import SID_BASE, SID_LAST
+from vagrant_moses import memmap as mm
 
 #: The BASIC ``LOAD`` pointers ``SidTuneBase::placeSidTuneInC64mem`` sets: the load
-#: end in ``$2D``/``$2F``/``$31`` (variables / arrays / strings start) and ``$AE``,
-#: the load start in ``$AC``.
-BASIC_END_POINTERS = (0x2D, 0x2F, 0x31, 0xAE)
-BASIC_START_POINTER = 0xAC
-
-#: The KERNAL's PAL/NTSC flag (``$02A6``): 1 on PAL, 0 on NTSC; the SID file
-#: environment sets it from the header clock before the tune runs.
-PAL_FLAG = 0x02A6
+#: end in the variables / arrays / strings start pointers and the KERNAL load end,
+#: the load start in the KERNAL load start.
+BASIC_END_POINTERS = (mm.VARTAB, mm.ARYTAB, mm.STREND, mm.EAL)
+BASIC_START_POINTER = mm.SAL
 
 #: ``psiddrv::install`` clears ``$0000-$03FE`` (``0x3FF`` bytes) before a PSID runs.
 PSID_DRIVER_CLEARED = 0x3FF
@@ -38,7 +34,7 @@ def power_on_ram() -> bytearray:
     """
     ram = ram_pattern()
     ram[:PSID_DRIVER_CLEARED] = bytes(PSID_DRIVER_CLEARED)
-    ram[SID_BASE : SID_LAST + 1] = bytes(SID_LAST + 1 - SID_BASE)
+    ram[mm.SID_BASE : mm.SID_LAST + 1] = bytes(mm.SID_LAST + 1 - mm.SID_BASE)
     return ram
 
 
@@ -74,7 +70,6 @@ def psid_play_bank(play_address: int) -> int:
 __all__ = [
     "BASIC_END_POINTERS",
     "BASIC_START_POINTER",
-    "PAL_FLAG",
     "PSID_DRIVER_CLEARED",
     "place_tune",
     "power_on_ram",
