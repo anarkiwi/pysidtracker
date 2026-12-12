@@ -58,6 +58,7 @@ def _line(cycle):
     return (cycle // PAL_LINE - 1) % 312, cycle % PAL_LINE
 
 
+@pytest.mark.strain_exempt(reason="compares each trace byte-exact to the oracle")
 @pytest.mark.parametrize("name", sorted(tunes.TUNES))
 def test_trace_matches_the_recorded_oracle(name):
     want = read_sidtrace(tunes.fixture(name))
