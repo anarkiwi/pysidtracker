@@ -33,10 +33,12 @@ classifiers = [
 # numpy: sample buffers and the image anchor scan. tqdm: the whydiff CLI's progress.
 # networkx: post-dominators for pathdiff's control dependence (relevance).
 # lark: the LALR parsers of tracker byte-stream grammars (bytegrammar) and playspec.
-# z3-solver: playspec model checking and translation validation.
+# z3-solver: playspec model checking and translation validation. awhbitahl: the
+# dataflow whydiff reads off a traced play call.
 # deity-informant: the p-code lift playspec translation validation executes symbolically.
 dependencies = [
   "jennings>=0.12.0",
+  "awhbitahl>=0.1.0",
   "deity-informant>=0.7.0",
   "pydexomizer>=0.1",
   "pylibresidfp>=0.1.0",
