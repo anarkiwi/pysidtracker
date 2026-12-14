@@ -17,13 +17,12 @@ from collections import Counter
 from typing import Callable, Collection, Dict, List, Optional, Tuple, Union
 
 import numpy as np
-from jennings.devices.mpu6502 import MPU
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import banking
 from vagrant_moses.memmap import SID_BASE
 from vagrant_moses.sidorder import REGS as SID_REGS
 
-from ..emu import run_until
+from ..emu import pcode_mpu, run_until
 from ..errors import SidParseError
 from ..image import SidImage
 from ..irqhost import InterruptPlayer
@@ -289,7 +288,9 @@ class SpecPlayer(EmuPlayer):
         else:
             self._boot(subtune, mm.BANK_DEFAULT, None)
         self._bus = self._obs._subject  # pylint: disable=protected-access
-        if self._mpu.native:  # a bank change moves the entry set: hand back to Python
+        if getattr(
+            self._mpu, "native", False
+        ):  # a bank change moves the entry set: hand back to Python
             self._obs.subscribe_to_write(
                 (0, 1), lambda *_: setattr(self._mpu, "stop", True)
             )
@@ -314,7 +315,7 @@ class SpecPlayer(EmuPlayer):
         machine = self._hosted.host.machine
         self._mpu = machine.mpu
         self._obs = self._bus = machine
-        self._stepper = MPU(memory=_HostMemory(machine, self._store))
+        self._stepper = pcode_mpu(_HostMemory(machine, self._store))
 
     def _trap(self, machine) -> bool:
         """Run the call at ``pc`` as the spec if it is a modelled entry; True if run."""

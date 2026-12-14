@@ -733,7 +733,7 @@ class PyTrace:
 class CpuStep:
     """One executed 6502 instruction: the registers it left and the memory it touched.
 
-    ``flow`` is its :func:`jennings.dataflow.flow`: each location it set, to its inputs.
+    ``flow`` is its :func:`awhbitahl.dataflow.flow`: each location it set, to its inputs.
     """
 
     pc: int
@@ -806,7 +806,7 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
     accesses carry the instruction counter, and the code as it stood at each
     instruction is rebuilt by replaying the stores onto a copy of the memory.
     """
-    from jennings.dataflow import flow
+    from awhbitahl.dataflow import flow
     from jennings.devices.mpu6502 import MPU
     from jennings.disassembler import Disassembler
     from jennings.utils.addressing import AddressParser
@@ -883,7 +883,7 @@ def cpu_history(
     each step has its disassembly as the code stood, the registers after it, and the
     bytes it loaded and stored.
     """
-    from jennings.dataflow import flow
+    from awhbitahl.dataflow import flow
     from jennings.devices.mpu6502 import MPU
     from jennings.disassembler import Disassembler
     from jennings.utils.addressing import AddressParser

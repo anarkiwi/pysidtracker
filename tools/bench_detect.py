@@ -20,12 +20,10 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-import jennings.memory as jmem
-from pysidtracker import cadence, oracle
+from pysidtracker import cadence, emu, oracle
 from pysidtracker.detect import detect_playroutine
 from pysidtracker.image import SidImage
 
-AVAILABLE = jmem.NATIVE
 PLAY_SECOND_FRAMES = 50
 CALL_CYCLES = 100_000
 
@@ -81,9 +79,9 @@ def tunes(paths):
 def bench_one(job) -> tuple:
     """``(name, native, stage seconds)`` for one ``(name, bytes, native)``, in this process."""
     name, data, native = job
-    jmem.NATIVE = native and AVAILABLE
+    emu.NATIVE = native
     stages = measure(data)
-    if native and AVAILABLE:
+    if native:
         stages["profile"] = profile(data)
     return name, native, stages
 

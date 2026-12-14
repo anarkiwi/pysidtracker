@@ -117,13 +117,14 @@ _REAL = {
 }
 
 
-@pytest.mark.parametrize("relpath,expected", list(_REAL.items()))
-def test_real_tune_cadence(relpath, expected, tmp_path):
-    path = resolve_tune(relpath, cache_dir=tmp_path)
-    if path is None:
+def test_real_tune_cadence(engines, tmp_path):
+    paths = {rel: resolve_tune(rel, cache_dir=tmp_path) for rel in _REAL}
+    if None in paths.values():
         pytest.skip("HVSC mirror unreachable")
-    cad = _cad(path.read_bytes())
-    assert (cad.source, cad.cycles_per_call) == expected
+    for rel, path in paths.items():
+        data = path.read_bytes()
+        cads = engines(lambda data=data: _cad(data))
+        assert [(c.source, c.cycles_per_call) for c in cads] == [_REAL[rel]] * 2, rel
 
 
 def test_writes_with_io_banked_out_reach_ram_not_the_chips():
@@ -159,14 +160,20 @@ def _run(tune):
     return machine
 
 
-def test_a_handler_returning_through_io_unwinds_its_frame():
+def test_nmi_handlers_through_io(engines):
+    """A handler returning through IO unwinds its frame; one vectored into IO makes the
+    source unknown; on each engine."""
     tune = _nmi_tune(LOAD + 0x80, bytes((0x4C, 0x0C, 0xDD)))  # JMP $DD0C
-    assert len(_run(tune).handlers) <= 2
-    cad = _cad(tune)
-    assert (cad.source, cad.cycles_per_call) == (TriggerSource.NMI_TIMER, PAL // 2)
 
+    def seen():
+        cad = _cad(tune)
+        return (
+            len(_run(tune).handlers) <= 2,
+            (cad.source, cad.cycles_per_call),
+            _cad(_nmi_tune(LOAD + 0x80)).source,
+        )
 
-def test_a_recurring_handler_vectored_into_io_makes_the_source_unknown():
-    assert _cad(_nmi_tune(LOAD + 0x80)).source == TriggerSource.NMI_TIMER
+    want = (True, (TriggerSource.NMI_TIMER, PAL // 2), TriggerSource.NMI_TIMER)
+    assert engines(seen) == [want, want]
     machine = _run(_nmi_tune(mm.CIA1_BASE + 4))
     assert machine.opaque == {(1, 0)} and _cadence(machine, 0, 4).source is None

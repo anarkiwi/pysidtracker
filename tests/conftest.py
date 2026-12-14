@@ -5,6 +5,7 @@ import os
 
 import pytest
 
+from pysidtracker import emu
 from pysidtracker.testing import SONGLENGTHS
 
 pytest_plugins = ["pytester"]
@@ -49,18 +50,35 @@ BACKENDS = os.environ.get("PYSID_BACKENDS", "native,python").split(",")
 
 @pytest.fixture(autouse=True, params=BACKENDS)
 def backend(request, monkeypatch):
-    """Run every test on jennings' native core and on its pure-Python engine."""
-    memory = pytest.importorskip("jennings.memory")
-    if request.param == "native" and not memory.NATIVE:
-        pytest.skip("jennings was installed without its native core")
-    monkeypatch.setattr(memory, "NATIVE", request.param == "native")
+    """Run every test on jennings' native core and on cloudchaymber's P-Code reference MPU."""
+    monkeypatch.setattr(emu, "NATIVE", request.param == "native")
     machine = pytest.importorskip("vagrant_moses.machine")
     monkeypatch.setattr(machine, "NATIVE", machine.NATIVE and request.param == "native")
     return request.param
 
 
 @pytest.fixture
+def engines(backend, monkeypatch):
+    """``run(fn)``: ``[fn() on the native core, fn() on the reference MPU]``; a test that
+    compares the engines itself runs on the first backend of the matrix only."""
+    if backend != BACKENDS[0]:
+        pytest.skip("compares both engines itself")
+    machine = pytest.importorskip("vagrant_moses.machine")
+    built = machine.NATIVE
+
+    def run(fn):
+        out = []
+        for native in (True, False):
+            monkeypatch.setattr(emu, "NATIVE", native)
+            monkeypatch.setattr(machine, "NATIVE", built and native)
+            out.append(fn())
+        return out
+
+    return run
+
+
+@pytest.fixture
 def one_engine(backend):
-    """An engine-independent test: run it on the pure-Python engine only."""
+    """An engine-independent test: run it on the reference engine only."""
     if backend != "python":
         pytest.skip("engine-independent")

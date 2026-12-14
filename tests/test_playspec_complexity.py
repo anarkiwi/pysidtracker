@@ -6,7 +6,6 @@ import re
 from collections import Counter
 
 import pytest
-from jennings import memory as jennings_memory
 
 from pysidtracker import jobs
 from pysidtracker.maincli import main
@@ -16,7 +15,7 @@ from pysidtracker.playspec.pyexec import compile_program, controls
 from .conftest import BACKENDS
 from .helpers import assemble, build_psid
 
-ENGINE = "native" if "native" in BACKENDS and jennings_memory.NATIVE else "python"
+ENGINE = BACKENDS[0]
 
 STATIC = """spec t;
 layout { base, tab_lo, tab_hi, out: addr; fx, alt: flag; }

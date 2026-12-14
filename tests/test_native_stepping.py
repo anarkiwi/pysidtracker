@@ -1,4 +1,4 @@
-"""The traced native paths give what stepping the Python engine gives."""
+"""The traced native paths give what stepping the P-Code reference MPU gives."""
 
 import random
 
@@ -11,26 +11,12 @@ from pysidtracker.whydiff import cpu_history
 
 from .irqhost_tunes import build
 
-jmem = pytest.importorskip("jennings.memory")
 TUNES = ("init_writes", "psid_cia", "raster_kernal", "osc3_reads")
 
 
-@pytest.fixture
-def engines(monkeypatch):
-    """``run(fn)``: ``fn()``'s result on the native core and on the Python engine."""
-    if not jmem.NATIVE:
-        pytest.skip("jennings was installed without its native core")
-
-    def run(fn):
-        out = []
-        for native in (True, False):
-            monkeypatch.setattr(jmem, "NATIVE", native)
-            out.append(fn())
-        return out
-
-    return run
-
-
+@pytest.mark.strain_exempt(
+    reason="asserts the native core and the reference MPU give the same CPU history"
+)
 @pytest.mark.parametrize("name", TUNES)
 def test_cpu_history_matches(name, engines):
     native, python = engines(lambda: cpu_history(build(name), 1, max_cycles=20000))
@@ -38,7 +24,7 @@ def test_cpu_history_matches(name, engines):
 
 
 @pytest.mark.strain_exempt(
-    reason="asserts the native and Python engines decode the same frames and writes"
+    reason="asserts the native core and the reference MPU decode the same frames and writes"
 )
 @pytest.mark.parametrize("name", TUNES)
 def test_provenance_matches(name, engines):

@@ -10,9 +10,10 @@ image without executing the tune's own init.
 :func:`native_decrunch` tries the self-extracting (``sfx``) format first, then
 exomizer's ``mem`` format (auto-detecting crunch direction), and returns the
 unpacked :class:`~pysidtracker.image.SidImage` on success, or ``None`` when the
-image is not exomizer-packed (or cannot be decrunched natively). It never
+image is not exomizer-packed (pydexomizer's ``NotExomizerError``). It never
 raises for an unrecognised image, so it is safe as a first-try step before the
-emulated-init fallback.
+emulated-init fallback; any other failure, such as an emulator that cannot run the
+sfx stub, raises.
 """
 
 from __future__ import annotations
@@ -21,10 +22,7 @@ from typing import Optional, Union
 
 from .image import SidImage
 
-try:  # pydexomizer is a core dependency (like jennings).
-    import pydexomizer as _pdx
-except ImportError:  # pragma: no cover - core dep, present in practice
-    _pdx = None
+import pydexomizer as _pdx
 
 
 def _as_image(image_or_bytes: Union[SidImage, bytes, bytearray]) -> SidImage:
@@ -47,8 +45,6 @@ _SFX_MAX_STEPS = 2_000_000
 
 def _attempt(prg: bytes, load: int):
     """Try each exomizer format; return ``(start, data)`` or ``None``."""
-    if _pdx is None:  # pragma: no cover - core dep present in practice
-        return None
     for call in (
         lambda: _pdx.decrunch_sfx(prg, max_steps=_SFX_MAX_STEPS),
         lambda: _pdx.decrunch_sfx(prg, entry=load, max_steps=_SFX_MAX_STEPS),
@@ -56,7 +52,7 @@ def _attempt(prg: bytes, load: int):
     ):
         try:
             result = call()
-        except Exception:  # pylint: disable=broad-except
+        except _pdx.NotExomizerError:
             continue
         data = getattr(result, "data", None)
         if data:
@@ -73,7 +69,8 @@ def native_decrunch(
     image. On success returns a fresh :class:`~pysidtracker.image.SidImage` with
     the decrunched bytes placed at their load address, carrying the original
     header (so ``init``/``play`` addresses remain available). Returns ``None``
-    for any image that is not exomizer-packed; it never raises for that case.
+    for any image that is not exomizer-packed; it never raises for that case, and
+    raises for anything else.
     """
     image = _as_image(image_or_bytes)
     unpacked = _attempt(_packed_prg(image), image.load)

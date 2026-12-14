@@ -1,9 +1,9 @@
 # Native core
 
-`emu.wire_mpu` runs on jennings' native 6510 core (`jennings.memory.NATIVE`) through
-`vagrant_moses.cpu.flat_mpu`, and on the pure-Python engine when the core is absent or
-`native=False`. Results are identical on both; the test suite and `tools/diff_backends.py`
-check it.
+`emu.wire_mpu` runs on jennings' native 6510 core through `vagrant_moses.cpu.flat_mpu`, or with
+`native=False` (default `emu.NATIVE`) on cloudchaymber's P-Code MPU (`emu.pcode_mpu`) over
+vagrant-moses' `Bus`, the reference the native paths are held to. Results are identical on both;
+the test suite runs on each (`PYSID_BACKENDS`) and `tools/diff_backends.py` checks it.
 
 ## RAM ownership
 
@@ -14,20 +14,20 @@ The native core copies the buffer given to `wire_mpu` and owns the RAM afterward
 
 ## Drivers
 
-| Helper | Native | Python engine |
+| Helper | Native | Reference MPU |
 |---|---|---|
 | `run_to_rts`, `run_to_rts_until` | `mpu.run_to_rts[_until]` | stepped |
 | `run_until(mpu, stop_pcs, sp_above, max_cycles)` | `mpu.run_until` | stepped, same stop reasons |
 | `trace_pcs(mpu, mem, pc, acc, max_cycles, sink)` | `mpu.run_to_rts_traced` | stepped, PC appended live |
 | `step_to_rts` | stepped | stepped |
 
-A JAM ends a native `run_until` after the instruction; the Python engine's JAM skips a byte
+A JAM ends a native `run_until` after the instruction; the reference MPU's JAM skips a byte
 and continues, so callers treat `"jam"` as progress.
 
 ## Observers
 
 `observe_data_access(mpu, on_read, on_write, reads=, writes=)` uses the core's observer with
-`stack=True`, so `PHA`/`PLA`/`PHP`/`PLP` page-1 accesses are reported as the Python engine
+`stack=True`, so `PHA`/`PLA`/`PHP`/`PLP` page-1 accesses are reported as the reference MPU
 reports them. `SidWriteLog` observes SID writes only and reads `mem.last_load`.
 
 ## What still steps from Python

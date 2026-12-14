@@ -123,13 +123,14 @@ def report(results_csv):
 
 def trace(data, start, end, song=0, out=None):
     """Print each instruction the host fetches from cycle ``start`` to ``end``."""
-    from jennings.devices.mpu6502 import MPU
     from jennings.disassembler import Disassembler
+
+    from .emu import pcode_mpu
 
     out = out or sys.stdout
     host = InterruptHost(data, song)
     machine = host.machine
-    dis = Disassembler(MPU(memory=machine))
+    dis = Disassembler(pcode_mpu(machine))
 
     def traced(*_):
         mpu = machine.mpu
