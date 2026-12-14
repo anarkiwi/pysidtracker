@@ -54,6 +54,7 @@ class _FakePdx:
         raise pydexomizer.DecodeError("not a mem stream")
 
 
+@pytest.mark.usefixtures("one_engine")
 def test_native_decrunch_returns_none_unless_it_decrunches(monkeypatch):
     """Empty output, and every format raising NotExomizerError, give None."""
     for fake in (_FakePdx(_FakeResult(0x2000, b"")), _FakePdx()):
