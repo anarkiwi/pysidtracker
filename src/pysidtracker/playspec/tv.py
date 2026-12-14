@@ -479,13 +479,16 @@ def _memory(model, mem0) -> bytes:
 
 
 def _cpu(memory: bytearray):
-    """A jennings MPU over ``memory``: the native core sharing the buffer, else the Python engine."""
-    from jennings import memory as jmem  # pylint: disable=import-outside-toplevel
+    """An MPU on ``memory``: jennings' native core sharing the buffer, or the P-Code
+    reference MPU when :data:`~pysidtracker.emu.NATIVE` is False."""
     from jennings.devices.mpu6502 import MPU  # pylint: disable=import-outside-toplevel
+    from jennings.memory import NativeMemory  # pylint: disable=import-outside-toplevel
 
-    if jmem.NATIVE:
-        return MPU(memory=jmem.NativeMemory(memory, share=True))
-    return MPU(memory=memory)
+    from .. import emu  # pylint: disable=import-outside-toplevel
+
+    if not emu.NATIVE:
+        return emu.pcode_mpu(memory)
+    return MPU(memory=NativeMemory(memory, share=True))
 
 
 def _run_routine(mpu, memory: bytearray) -> None:

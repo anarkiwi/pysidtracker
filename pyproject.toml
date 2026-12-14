@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.65.0"
+version = "0.66.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -34,15 +34,17 @@ classifiers = [
 # networkx: post-dominators for pathdiff's control dependence (relevance).
 # lark: the LALR parsers of tracker byte-stream grammars (bytegrammar) and playspec.
 # z3-solver: playspec model checking and translation validation. awhbitahl: the
-# dataflow whydiff reads off a traced play call.
+# dataflow whydiff reads off a traced play call. cloudchaymber: the P-Code MPU, the reference
+# the native paths are held to and the stepper over a hosted spec's memory.
 # deity-informant: the p-code lift playspec translation validation executes symbolically.
 dependencies = [
-  "jennings>=0.12.0",
+  "jennings>=0.38.1",
   "awhbitahl>=0.1.0",
+  "cloudchaymber>=0.3.0",
   "deity-informant>=0.7.0",
   "pydexomizer>=0.1",
   "pylibresidfp>=0.1.0",
-  "vagrant-moses[cpu]>=0.29.0",
+  "vagrant-moses[cpu]>=0.30.0",
   "numpy>=1.23",
   "scipy>=1.10",
   "networkx>=3",

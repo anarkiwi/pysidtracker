@@ -2,7 +2,8 @@
 
 The machine half (banked bus, raster reads, :func:`run_to_rts`) is
 :mod:`vagrant_moses.cpu`; :func:`wire_mpu` adds a pylibresidfp chip answering the SID's
-readable registers, and :func:`observe_data_access` hooks the jennings engine.
+readable registers, and :func:`observe_data_access` hooks the engine. :data:`NATIVE`
+picks the engine: jennings' native core, or cloudchaymber's P-Code MPU as the reference.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
 from vagrant_moses import memmap as mm
+from vagrant_moses.bus import Bus
 from vagrant_moses.cpu import access_cycle, flat_mpu, run_to_rts
 
 from .errors import EmulatorUnavailable, SidError
@@ -24,6 +26,10 @@ _CHIP_OUTPUTS = (0x1B, 0x1C)
 # The SID decodes only A0-A4, so its registers repeat every $20 through $D7FF.
 _SID_MIRRORS = range(mm.SID_BASE, mm.SID_BASE + 0x400)
 _SID_MASK = 0x1F
+
+#: :func:`wire_mpu`'s engine when not given: True for jennings' native core, False for
+#: cloudchaymber's P-Code MPU stepped from Python (the reference the native paths match).
+NATIVE = True
 
 
 class SidReads:
@@ -119,7 +125,7 @@ def observe_data_access(
     subject); ``on_write(address, value)`` per byte written, masked. ``reads`` and
     ``writes`` optionally limit the callbacks to those address sets. A native MPU
     uses the core's own observer with ``stack=True``, so ``PHA``/``PLA``/``PHP``/``PLP``
-    page-1 accesses are reported as the Python engine's P-Code hook reports them.
+    page-1 accesses are reported as the reference MPU's P-Code hook reports them.
     """
     if on_read is None and on_write is None:
         return
@@ -167,7 +173,7 @@ def sync_ram(mpu) -> None:
     """Copy a native MPU's RAM back into the buffer it was wired over.
 
     The native core copies the buffer in and owns the RAM from then on; code that
-    reads the buffer after a run calls this first. A no-op on the Python engine,
+    reads the buffer after a run calls this first. A no-op on the reference MPU,
     which runs on the buffer itself.
     """
     subject = _SUBJECTS.get(mpu)
@@ -264,6 +270,41 @@ def live_ram(mpu, subject):
     return memoryview(mpu.memory) if getattr(mpu, "native", False) else subject
 
 
+def pcode_mpu(memory):
+    """cloudchaymber's P-Code MPU over ``memory``, marked as no native core."""
+    from cloudchaymber.vm import PcodeMPU  # pylint: disable=import-outside-toplevel
+
+    mpu = PcodeMPU(memory=memory)
+    mpu.native = False
+    return mpu
+
+
+def _reference_mpu(subject, ntsc: bool):
+    """:func:`vagrant_moses.cpu.flat_mpu`'s machine on :func:`pcode_mpu`: the banked
+    :class:`~vagrant_moses.bus.Bus` behind an observable memory, the raster read from
+    the cycle counter."""
+    from jennings.memory import (  # pylint: disable=import-outside-toplevel
+        ObservableMemory,
+    )
+
+    timing = mm.video(ntsc)
+    bus = Bus(subject)
+    mem = ObservableMemory(subject=bus)
+    mpu = pcode_mpu(mem)
+    mpu.bus_dummies = False
+
+    def raster(addr):
+        if not bus.io:
+            return None
+        line = mpu.processorCycles // timing.cycles_per_line % timing.lines
+        if addr == mm.VIC_RASTER:
+            return line & 0xFF
+        return subject[mm.VIC_CONTROL_1] & 0x7F | (line >> 8) << 7
+
+    mem.subscribe_to_read((mm.VIC_CONTROL_1, mm.VIC_RASTER), raster)
+    return mpu, mem
+
+
 def wire_mpu(
     subject,
     illegal_opcodes: bool = True,
@@ -280,9 +321,9 @@ def wire_mpu(
     (``$D41B``/``$D41C``) reads come from a ``sid_model`` reSIDfp chip fed the CPU's
     own SID writes (:class:`SidReads`). ``illegal_opcodes`` is kept for API
     compatibility; jennings decodes the NMOS illegals natively regardless.
-    ``native`` picks the engine as in :func:`vagrant_moses.cpu.flat_mpu` (default:
-    jennings' native core when installed); a native MPU owns a copy of ``subject``,
-    which :func:`sync_ram` refreshes.
+    ``native`` picks the engine (default :data:`NATIVE`): jennings' native core, which
+    owns a copy of ``subject`` that :func:`sync_ram` refreshes, or the P-Code reference
+    MPU (:func:`pcode_mpu`), which runs on ``subject`` itself.
 
     Raises:
       EmulatorUnavailable: jennings (a core dependency) is not installed.
@@ -291,7 +332,10 @@ def wire_mpu(
     if not subject[mm.CPU_PORT]:  # a bare buffer: the C64's reset banking
         subject[mm.CPU_PORT] = mm.BANK_DEFAULT
     try:
-        mpu, mem = flat_mpu(subject, ntsc=ntsc, native=native)
+        if NATIVE if native is None else native:
+            mpu, mem = flat_mpu(subject, ntsc=ntsc)
+        else:
+            mpu, mem = _reference_mpu(subject, ntsc)
     except ImportError as exc:  # pragma: no cover - jennings is a core dependency
         raise EmulatorUnavailable(
             "jennings is required to run a tune: pip install pysidtracker"
@@ -420,6 +464,7 @@ def set_iomap(mpu, value: int) -> None:
 
 
 __all__ = [
+    "NATIVE",
     "PLAY_CYCLES",
     "call_steps",
     "enter",
@@ -428,6 +473,7 @@ __all__ = [
     "SidWriteLog",
     "call_play",
     "observe_data_access",
+    "pcode_mpu",
     "wire_mpu",
     "run_to_rts",
     "run_to_rts_until",

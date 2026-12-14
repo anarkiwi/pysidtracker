@@ -1,4 +1,4 @@
-"""Run every emulation entry point on jennings' native core and on its Python engine.
+"""Run every emulation entry point on jennings' native core and on the P-Code reference MPU.
 
     python tools/diff_backends.py [TUNE.sid ...]
 
@@ -18,9 +18,8 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-import jennings.memory as jmem
 import vagrant_moses.machine as vmachine
-from pysidtracker import cadence, oracle, paths, trace, variants, wrap
+from pysidtracker import cadence, emu, oracle, paths, trace, variants, wrap
 from pysidtracker.detect import init_effects, run_init
 from pysidtracker.image import SidImage
 from pysidtracker.irqhost import InterruptHost, to_rows
@@ -35,13 +34,13 @@ HOST_CYCLES = 300_000
 
 @contextlib.contextmanager
 def engine(native: bool):
-    """Build every MPU inside the block on the native core or the Python engine."""
-    saved, machine_saved = jmem.NATIVE, vmachine.NATIVE
-    jmem.NATIVE, vmachine.NATIVE = native and saved, native and machine_saved
+    """Build every MPU inside the block on the native core or the P-Code reference MPU."""
+    saved, machine_saved = emu.NATIVE, vmachine.NATIVE
+    emu.NATIVE, vmachine.NATIVE = native, native and machine_saved
     try:
         yield
     finally:
-        jmem.NATIVE, vmachine.NATIVE = saved, machine_saved
+        emu.NATIVE, vmachine.NATIVE = saved, machine_saved
 
 
 def machine(image: SidImage, native: bool, stepped: bool):
@@ -146,8 +145,6 @@ def main(argv=None) -> int:
     parser.add_argument("tunes", nargs="*")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     args = parser.parse_args(argv)
-    if not jmem.NATIVE:
-        parser.error("jennings was installed without its native core")
     corpus = list(tunes(args.tunes))
     differing = []
     with ProcessPoolExecutor(args.jobs) as pool:
