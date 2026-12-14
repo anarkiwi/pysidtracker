@@ -14,8 +14,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import z3
-from deity_informant import lift
-from deity_informant.lifter import bus_only
+from cloudchaymber.isa import bus_only, lift
 
 from ..errors import SidError
 from .ir import Program
