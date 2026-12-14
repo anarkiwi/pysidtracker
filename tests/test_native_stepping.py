@@ -4,7 +4,6 @@ import random
 
 import pytest
 
-from pysidtracker import emu
 from pysidtracker.image import SidImage
 from pysidtracker.playspec import tv
 from pysidtracker.provenance import trace_frames
@@ -15,20 +14,9 @@ from .irqhost_tunes import build
 TUNES = ("init_writes", "psid_cia", "raster_kernal", "osc3_reads")
 
 
-@pytest.fixture
-def engines(monkeypatch):
-    """``run(fn)``: ``fn()``'s result on the native core and on the reference MPU."""
-
-    def run(fn):
-        out = []
-        for native in (True, False):
-            monkeypatch.setattr(emu, "NATIVE", native)
-            out.append(fn())
-        return out
-
-    return run
-
-
+@pytest.mark.strain_exempt(
+    reason="asserts the native core and the reference MPU give the same CPU history"
+)
 @pytest.mark.parametrize("name", TUNES)
 def test_cpu_history_matches(name, engines):
     native, python = engines(lambda: cpu_history(build(name), 1, max_cycles=20000))

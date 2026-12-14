@@ -117,13 +117,14 @@ _REAL = {
 }
 
 
-@pytest.mark.parametrize("relpath,expected", list(_REAL.items()))
-def test_real_tune_cadence(relpath, expected, tmp_path):
-    path = resolve_tune(relpath, cache_dir=tmp_path)
-    if path is None:
+def test_real_tune_cadence(engines, tmp_path):
+    paths = {rel: resolve_tune(rel, cache_dir=tmp_path) for rel in _REAL}
+    if None in paths.values():
         pytest.skip("HVSC mirror unreachable")
-    cad = _cad(path.read_bytes())
-    assert (cad.source, cad.cycles_per_call) == expected
+    for rel, path in paths.items():
+        data = path.read_bytes()
+        cads = engines(lambda data=data: _cad(data))
+        assert [(c.source, c.cycles_per_call) for c in cads] == [_REAL[rel]] * 2, rel
 
 
 def test_writes_with_io_banked_out_reach_ram_not_the_chips():

@@ -58,6 +58,26 @@ def backend(request, monkeypatch):
 
 
 @pytest.fixture
+def engines(backend, monkeypatch):
+    """``run(fn)``: ``[fn() on the native core, fn() on the reference MPU]``; a test that
+    compares the engines itself runs on the first backend of the matrix only."""
+    if backend != BACKENDS[0]:
+        pytest.skip("compares both engines itself")
+    machine = pytest.importorskip("vagrant_moses.machine")
+    built = machine.NATIVE
+
+    def run(fn):
+        out = []
+        for native in (True, False):
+            monkeypatch.setattr(emu, "NATIVE", native)
+            monkeypatch.setattr(machine, "NATIVE", built and native)
+            out.append(fn())
+        return out
+
+    return run
+
+
+@pytest.fixture
 def one_engine(backend):
     """An engine-independent test: run it on the reference engine only."""
     if backend != "python":
