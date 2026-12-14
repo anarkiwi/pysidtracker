@@ -54,9 +54,12 @@ class _FakePdx:
         raise pydexomizer.DecodeError("not a mem stream")
 
 
-def test_native_decrunch_returns_none_on_empty_data(monkeypatch):
-    monkeypatch.setattr(decrunch_mod, "_pdx", _FakePdx(_FakeResult(0x2000, b"")))
-    assert native_decrunch(build_psid(b"x", load=0x1000)) is None
+def test_native_decrunch_returns_none_unless_it_decrunches(monkeypatch):
+    """Empty output, and every format raising NotExomizerError, give None."""
+    for fake in (_FakePdx(_FakeResult(0x2000, b"")), _FakePdx()):
+        monkeypatch.setattr(decrunch_mod, "_pdx", fake)
+        assert native_decrunch(build_psid(b"x", load=0x1000)) is None
+        assert fake.sfx_calls == 2
 
 
 def test_native_decrunch_accepts_sidimage(monkeypatch):
@@ -66,13 +69,7 @@ def test_native_decrunch_accepts_sidimage(monkeypatch):
     assert out is not None and out.load == 0x0900
 
 
-def test_native_decrunch_returns_none_when_not_exomizer(monkeypatch):
-    fake = _FakePdx()
-    monkeypatch.setattr(decrunch_mod, "_pdx", fake)
-    assert native_decrunch(build_psid(b"x", load=0x1000)) is None
-    assert fake.sfx_calls == 2
-
-
+@pytest.mark.usefixtures("one_engine")
 def test_native_decrunch_raises_when_the_engine_fails(monkeypatch):
     """A CPU that cannot run the stub is an error, not an unpacked tune."""
 

@@ -160,14 +160,13 @@ def _run(tune):
     return machine
 
 
-def test_a_handler_returning_through_io_unwinds_its_frame():
+def test_nmi_handlers_through_io():
+    """A handler returning through IO unwinds its frame; one vectored into IO makes the
+    source unknown."""
     tune = _nmi_tune(LOAD + 0x80, bytes((0x4C, 0x0C, 0xDD)))  # JMP $DD0C
     assert len(_run(tune).handlers) <= 2
     cad = _cad(tune)
     assert (cad.source, cad.cycles_per_call) == (TriggerSource.NMI_TIMER, PAL // 2)
-
-
-def test_a_recurring_handler_vectored_into_io_makes_the_source_unknown():
     assert _cad(_nmi_tune(LOAD + 0x80)).source == TriggerSource.NMI_TIMER
     machine = _run(_nmi_tune(mm.CIA1_BASE + 4))
     assert machine.opaque == {(1, 0)} and _cadence(machine, 0, 4).source is None
