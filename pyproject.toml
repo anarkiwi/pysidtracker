@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.66.0"
+version = "0.67.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -38,9 +38,9 @@ classifiers = [
 # the native paths are held to and the stepper over a hosted spec's memory, and the 6510
 # templates (isa) whose p-code lift playspec translation validation executes symbolically.
 dependencies = [
-  "jennings>=0.38.1",
+  "jennings>=0.39.0",
   "awhbitahl>=0.1.0",
-  "cloudchaymber>=0.5.0",
+  "cloudchaymber>=0.9.0",
   "pydexomizer>=0.1.2",
   "pylibresidfp>=0.1.0",
   "vagrant-moses[cpu]>=0.30.0",

@@ -66,7 +66,7 @@ def control_parents(
 
 @functools.lru_cache(maxsize=1)
 def _mnemonics() -> np.ndarray:
-    from jennings.opcodes import OPCODES
+    from cloudchaymber.isa import OPCODES
 
     return np.array([OPCODES[op][0] for op in range(256)])
 

@@ -1,18 +1,16 @@
 """Shared MOS 6502 primitives the ``py*`` players and readers reinvented.
 
-Instruction lengths, opcode-class sets, a SID write-capturing flat memory, and
-re-exports of jennings' ALU ops (``adc``, ``sbc``, ``s8``) and linear-disassembly
-walker (``walk_until``): the small pieces every faithful 6502 transcription in the
-family needs, in one place.
+Instruction lengths, opcode-class sets and a SID write-capturing flat memory: the small
+pieces every faithful 6502 transcription in the family needs, in one place. The ALU
+(``adc``, ``sbc``) is :mod:`cloudchaymber.alu`'s; ``s8`` and the linear-disassembly walker
+are :mod:`cloudchaymber.isa`'s.
 """
 
 from __future__ import annotations
 
 from typing import Collection, List, Optional, Set, Tuple
 
-from jennings.isa import adc, s8, sbc  # pylint: disable=unused-import
-from jennings.isa import walk as walk_until  # pylint: disable=unused-import
-from jennings.opcodes import MODE_LEN, OPCODES
+from cloudchaymber.isa import MODE_LEN, OPCODES
 
 from .registers import SID_BASE, SID_REG_COUNT
 
