@@ -148,8 +148,8 @@ The slice follows only scalar values. A container mutated by a method call
 `cpu_history` boots the tune as `register_grid` does and steps the target play
 call. Each `CpuStep` records the disassembly as the code stood, the registers and
 flags after it, the bytes it loaded and stored (`observe_data_access`), and
-`flow`: awhbitahl's `dataflow.flow`, each location it set mapped to the registers,
-flags and bytes its value came from. The flow is read off the pcode jennings
+`flow`: cloudchaymber's `flow.semantics.instance` (`addressed`), each location it
+set mapped to the registers, flags and bytes its value came from. The flow is read off the pcode jennings
 executes, so it is exact for every legal and illegal opcode. `cpu_slice` walks
 these backwards from the SID store.
 
