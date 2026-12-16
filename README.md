@@ -140,8 +140,8 @@ API.
   of the parsers), `parse_prg`, and `encode_cstr` / `decode_cstr`.
 - `SidImage` absolute-address accessors — `byte_at` / `word_at` / `contains` /
   `poke`, relocation-safe and bounds-checked.
-- `mos6502` — shared 6502 primitives: `OP_LEN`, opcode-class sets, `s8` / `adc`
-  / `sbc`, `SidWriteCapturingMemory`, `walk_until`.
+- `mos6502` — shared 6502 primitives: `OP_LEN`, opcode-class sets,
+  `SidWriteCapturingMemory`.
 - `MemPlayer` — per-frame register-diff player scaffold; subclasses implement
   `_init` / `_frame`; `MASK_PW_HI = True` nibble-masks the pulse-width-high
   registers in `snapshot` (as `EmuPlayer` does) to match the oracle grid.

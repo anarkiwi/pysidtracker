@@ -38,8 +38,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
+from cloudchaymber.isa import s8
+
 from .image import MEM_SIZE, SidImage
-from .mos6502 import OP_JMP, follow_jmp, s8
+from .mos6502 import OP_JMP, follow_jmp
 
 CodeBuffer = Union[SidImage, bytes, bytearray, memoryview]
 

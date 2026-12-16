@@ -204,7 +204,7 @@ def decode_insn(pc: int, mpu, mem) -> Insn:
     state and classifies the registers it leaves defined; requires ``jennings``.
     """
     opcode = mem[pc] & 0xFF
-    from jennings.opcodes import OPCODES
+    from cloudchaymber.isa import OPCODES
 
     mnemonic, mode = OPCODES[opcode]
     imm, base, effective, index, index_value = _operand(pc, mode, mpu, mem)

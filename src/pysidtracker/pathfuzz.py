@@ -241,7 +241,7 @@ def branch_slice(data: bytes, subtune: int, frame: int, pc: int):
     ``live``: each byte its flags came from (``cpu_slice`` of every execution) to its
     value at entry; ``ops``: the ``(mnemonic, mode, operand)`` that set the flags.
     """
-    from jennings.opcodes import OPCODES
+    from cloudchaymber.isa import OPCODES
 
     from .whydiff import cpu_history, cpu_slice
 

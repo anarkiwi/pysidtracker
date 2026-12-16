@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Container, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from jennings.opcodes import OPCODES
+from cloudchaymber.isa import OPCODES, s8
 
 from .errors import SidParseError
 from .mos6502 import (
@@ -19,7 +19,6 @@ from .mos6502 import (
     OP_LEN,
     RETURN_OPS,
     peek_word,
-    s8,
 )
 
 JAM_OPS = frozenset(op for op in range(256) if OPCODES[op][0] == "JAM")

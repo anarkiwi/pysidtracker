@@ -32,7 +32,7 @@ from vagrant_moses import memmap as mm
 
 from . import gridcmp
 from . import registers as reg
-from jennings.opcodes import OPCODES
+from cloudchaymber.isa import OPCODES
 
 from .emu import (
     call_steps,

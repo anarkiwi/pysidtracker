@@ -26,7 +26,7 @@ from typing import (
     Union,
 )
 
-from jennings.opcodes import MODE_LEN
+from cloudchaymber.isa import MODE_LEN
 
 from .census import write_csv
 from .formats import find_format
@@ -115,7 +115,7 @@ def _decode(
     data_ids: Optional[Dict[int, int]] = None,
 ) -> Tuple[int, str, str, str]:
     """``(length, mnemonic, mode, operand)`` of the instruction at ``pc``."""
-    from jennings.opcodes import OPCODES
+    from cloudchaymber.isa import OPCODES
 
     opcode = mem[pc] & 0xFF
     mnemonic, mode = OPCODES[opcode]

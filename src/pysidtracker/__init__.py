@@ -160,14 +160,10 @@ from .loader import (
 from .mos6502 import (
     OP_LEN,
     SidWriteCapturingMemory,
-    adc,
     called_x_values,
     follow_jmp,
-    s8,
-    sbc,
     track_x,
     walk_calls,
-    walk_until,
 )
 from .notefreq import (
     NTSC_FREQ_HI,
@@ -314,7 +310,7 @@ from .whydiff import (
     python_side,
 )
 
-__version__ = "0.66.0"
+__version__ = "0.67.0"
 
 __all__ = [
     "REACH",
@@ -423,7 +419,6 @@ __all__ = [
     "Step",
     "Write",
     "__version__",
-    "adc",
     "decode_insn",
     "explain",
     "format_explain",
@@ -550,8 +545,6 @@ __all__ = [
     "run_sidtrace",
     "run_to_rts",
     "run_until",
-    "s8",
-    "sbc",
     "seconds_to_frames",
     "set_iomap",
     "speed_cia",
@@ -569,7 +562,6 @@ __all__ = [
     "ram_image",
     "run_editor",
     "CANONICAL",
-    "walk_until",
     "wire_mpu",
     "write_psid",
     "decode_song_lengths",

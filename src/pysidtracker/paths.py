@@ -128,7 +128,7 @@ _OPLEN = np.asarray(OP_LEN, np.int64)
 
 @functools.lru_cache(maxsize=1)
 def _opcf() -> np.ndarray:
-    from jennings.opcodes import OPCODES
+    from cloudchaymber.isa import OPCODES
 
     return np.array([OPCODES[op][0] in _CF_MNEMONICS for op in range(256)])
 
