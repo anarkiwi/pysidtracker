@@ -310,7 +310,7 @@ from .whydiff import (
     python_side,
 )
 
-__version__ = "0.67.0"
+__version__ = "0.67.1"
 
 __all__ = [
     "REACH",
