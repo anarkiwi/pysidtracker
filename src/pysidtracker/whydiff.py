@@ -733,7 +733,8 @@ class PyTrace:
 class CpuStep:
     """One executed 6502 instruction: the registers it left and the memory it touched.
 
-    ``flow`` is its :func:`awhbitahl.dataflow.flow`: each location it set, to its inputs.
+    ``flow`` is its flow by :func:`cloudchaymber.flow.semantics.instance`: each location it
+    set, to its inputs.
     """
 
     pc: int
@@ -799,6 +800,17 @@ def cpu_slice(
     return sorted(keep), {loc: values.get(loc) for loc in order}
 
 
+def _flow(op, reads, writes):
+    """``{output: frozenset(inputs)}`` of opcode ``op`` that loaded and stored the addresses
+    of ``reads`` and ``writes`` (``(address, value)``, in access order)."""
+    from cloudchaymber.flow.semantics import instance
+
+    out, _ = instance(
+        op, [a for a, _ in reads], [a for a, _ in writes], {}, addressed=True
+    )
+    return {k: frozenset(v) for k, v in out.items()}
+
+
 def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]:
     """:func:`cpu_history` from one native traced call.
 
@@ -806,7 +818,6 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
     accesses carry the instruction counter, and the code as it stood at each
     instruction is rebuilt by replaying the stores onto a copy of the memory.
     """
-    from awhbitahl.dataflow import flow
     from jennings.devices.mpu6502 import MPU
     from jennings.disassembler import Disassembler
     from jennings.utils.addressing import AddressParser
@@ -863,7 +874,7 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
                 cycles[i + 1] - start,
                 reads,
                 writes,
-                flow(code, pc, [a for a, _ in reads], [a for a, _ in writes]),
+                _flow(code[pc], reads, writes),
             )
         )
     return steps
@@ -883,7 +894,6 @@ def cpu_history(
     each step has its disassembly as the code stood, the registers after it, and the
     bytes it loaded and stored.
     """
-    from awhbitahl.dataflow import flow
     from jennings.devices.mpu6502 import MPU
     from jennings.disassembler import Disassembler
     from jennings.utils.addressing import AddressParser
@@ -926,7 +936,7 @@ def cpu_history(
                 mpu.processorCycles - start,
                 reads[:],
                 writes[:],
-                flow(code, pc, [a for a, _ in reads], [a for a, _ in writes]),
+                _flow(code[pc], reads, writes),
             )
         )
         reads.clear()
