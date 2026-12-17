@@ -10,7 +10,7 @@ import pytest
 
 from pysidtracker import gridcmp, testing, whydiff
 from pysidtracker.errors import IncompleteComparison
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.player import MemPlayer
 from pysidtracker.testing import whole_song
 

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Tuple
 
-from .header import RSID_MAGIC, parse_sid_header
+from pypsid import RSID_MAGIC
+
+from .image import sid_header
 from .image import SidImage
 
 
@@ -43,17 +45,17 @@ def is_rsid(data: bytes) -> bool:
 
 def is_ntsc(data: bytes) -> bool:
     """True when a v2+ header's clock bits (``flags`` bits 2-3) say NTSC."""
-    return parse_sid_header(data).is_ntsc
+    return sid_header(data).is_ntsc
 
 
 def psid_speed(data: bytes) -> int:
     """The header's 32-bit ``speed`` word, one bit per song (31 shared from 32 on)."""
-    return parse_sid_header(data).speed
+    return sid_header(data).speed
 
 
 def speed_cia(data: bytes, song: int = 0) -> bool:
     """True when song ``song`` (0-based) plays on a CIA timer: its ``speed`` bit."""
-    return parse_sid_header(data).cia_speed(song)
+    return sid_header(data).cia_speed(song)
 
 
 __all__ = [

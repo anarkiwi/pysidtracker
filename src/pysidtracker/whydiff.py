@@ -30,9 +30,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from dejennings import insn_text
 from vagrant_moses import memmap as mm
+from vagrant_moses.sidorder import REGS
 
 from . import gridcmp
-from . import registers as reg
 from cloudchaymber.isa import OPCODES
 
 from .emu import (
@@ -595,7 +595,7 @@ class PyTrace:
         except (KeyError, TypeError, ValueError):
             return
         offset = (addr & 0xFFFF) - mm.SID_BASE
-        if not 0 <= offset < reg.SID_REG_COUNT:
+        if not 0 <= offset < REGS:
             return
         caller = self._caller(frame)
         self.events.append(
@@ -756,7 +756,7 @@ class CpuStep:
         out = []
         for addr, value in self.writes:
             offset = addr - mm.SID_BASE
-            if 0 <= offset < 0x400 and offset % mm.SID_STRIDE < reg.SID_REG_COUNT:
+            if 0 <= offset < 0x400 and offset % mm.SID_STRIDE < REGS:
                 out.append((offset % mm.SID_STRIDE, value))
         return out
 

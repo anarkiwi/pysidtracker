@@ -29,7 +29,6 @@ def test_sid_predicates_and_mirror():
 @pytest.mark.usefixtures("one_engine")
 def test_sid_write_band_and_frame_timing():
     assert list(reg.sid_write_band(lo=0xD400, hi=0xD402)) == [0xD400, 0xD401, 0xD402]
-    assert reg.PAL_CYCLES_PER_FRAME == mm.PAL.cycles_per_frame
 
 
 def test_find_register_stores():
@@ -63,13 +62,8 @@ def test_find_register_stores():
 
 @pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_hardware_timing_and_layout_constants():
-    assert reg.PAL_CYCLES_PER_FRAME == 19656
-    assert reg.NTSC_CYCLES_PER_FRAME == 17095
-    assert reg.PAL_CLOCK_HZ == 985248
-    assert reg.NTSC_CLOCK_HZ == 1022727
     assert reg.PW_HI_REGS == (0x03, 0x0A, 0x11)
     assert reg.SID_VOICE_OFFSET == (0, 7, 14)
-    assert reg.SID_REG_COUNT == 25
     assert mm.SID_BASE == 0xD400
     # PW-hi registers are the pulse-width-high byte of each voice.
     assert all(
@@ -79,11 +73,9 @@ def test_hardware_timing_and_layout_constants():
 
 def test_cycles_per_frame_for_flags():
     # PSID clock bits (2-3): 1=PAL, 2=NTSC, 0=unknown, 3=both.
-    assert reg.cycles_per_frame_for_flags(0b0100) == reg.PAL_CYCLES_PER_FRAME
-    assert reg.cycles_per_frame_for_flags(0b1000) == reg.NTSC_CYCLES_PER_FRAME
-    assert reg.cycles_per_frame_for_flags(0b0000) == reg.PAL_CYCLES_PER_FRAME
-    assert reg.cycles_per_frame_for_flags(0b1100) == reg.PAL_CYCLES_PER_FRAME
+    assert reg.cycles_per_frame_for_flags(0b0100) == mm.PAL.cycles_per_frame
+    assert reg.cycles_per_frame_for_flags(0b1000) == mm.NTSC.cycles_per_frame
+    assert reg.cycles_per_frame_for_flags(0b0000) == mm.PAL.cycles_per_frame
+    assert reg.cycles_per_frame_for_flags(0b1100) == mm.PAL.cycles_per_frame
     # unrelated bits are ignored
-    assert (
-        reg.cycles_per_frame_for_flags(0b100000 | 0b1000) == reg.NTSC_CYCLES_PER_FRAME
-    )
+    assert reg.cycles_per_frame_for_flags(0b100000 | 0b1000) == mm.NTSC.cycles_per_frame

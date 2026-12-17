@@ -6,13 +6,14 @@ from pathlib import Path
 import pytest
 import zstandard
 
+from vagrant_moses import memmap as mm
 from pysidtracker import (
     SidtraceRow,
     SidtraceUnavailable,
     read_sidtrace,
     run_sidtrace,
 )
-from pysidtracker import oracle, registers
+from pysidtracker import oracle
 from pysidtracker.testing import oracle_grid
 from pysidtracker.testing import whole_song
 
@@ -165,7 +166,7 @@ def test_oracle_grid_renders_on_miss(tmp_path, monkeypatch):
 
 def _jch_rows():
     """VIC-timed calls every PAL frame; only every third call writes."""
-    frame = registers.PAL_CYCLES_PER_FRAME
+    frame = mm.PAL.cycles_per_frame
     rows = []
     for n in range(1, 13):
         at = n * frame + 64
@@ -225,7 +226,7 @@ def test_sidtrace_calls_counts_complete_calls(tmp_path):
 def test_oracle_grid_repeats_the_last_write_but_never_pads_the_trace(
     tmp_path, monkeypatch
 ):
-    frame = registers.PAL_CYCLES_PER_FRAME
+    frame = mm.PAL.cycles_per_frame
     rows = [r for r in paced_trace(1, frame) if r.chip is None or r.cycle < 5 * frame]
     cache = tmp_path / "csv"
     cache.mkdir()
@@ -243,7 +244,7 @@ def test_oracle_grid_repeats_the_last_write_but_never_pads_the_trace(
 
 
 def test_oracle_grid_frames_a_skipped_call_only_at_a_fixed_cadence(tmp_path):
-    frame = registers.PAL_CYCLES_PER_FRAME
+    frame = mm.PAL.cycles_per_frame
     rows = paced_trace(1, frame)
     skipped = rows[40:44]
     rows = [r for r in rows if r not in skipped]

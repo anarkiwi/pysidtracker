@@ -2,7 +2,8 @@
 
 import pytest
 
-from pysidtracker import PAL_CLOCK_HZ, cadence_from_latch
+from vagrant_moses import memmap as mm
+from pysidtracker import cadence_from_latch
 from pysidtracker.cadence import TriggerSource
 
 
@@ -11,7 +12,7 @@ def test_cia_latch():
     assert cad.cycles_per_call == 0x5BF9 + 1
     assert cad.source is TriggerSource.CIA_TIMER
     assert cad.latch == 0x5BF9
-    assert cad.clock_hz == PAL_CLOCK_HZ
+    assert cad.clock_hz == mm.PAL.clock_hz
 
 
 def test_bad_clock():

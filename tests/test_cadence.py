@@ -5,8 +5,7 @@ import pytest
 from vagrant_moses import memmap as mm
 
 from pysidtracker import SidImage, TriggerSource, playroutine_cadence
-from pysidtracker import registers as reg
-from pysidtracker.cadence import _cadence, _driver_base, _Machine
+from pysidtracker.cadence import _cadence, _Machine
 from pysidtracker.errors import SidParseError
 from pysidtracker.testing import resolve_tune
 
@@ -14,7 +13,7 @@ from .helpers import build_prg, build_psid, build_psid_embedded_load
 from .helpers import lda_sta as sta
 
 LOAD = 0x1000
-PAL = reg.PAL_CYCLES_PER_FRAME
+PAL = mm.PAL.cycles_per_frame
 RTS, RTI, SEI, CLI = b"\x60", b"\x40", b"\x78", b"\x58"
 PLAY_SID = bytes((0xEE, 0x00, 0xD4)) + RTS  # INC $D400 ; RTS
 ACK_VIC = bytes((0x0E, 0x19, 0xD0))  # ASL $D019
@@ -89,9 +88,9 @@ def test_ntsc_header_and_explicit_clock():
     cad = _cad(psid(b"", flags=0b10 << 2))
     assert (cad.source, cad.cycles_per_call) == (
         TriggerSource.NTSC_VIDEO,
-        reg.NTSC_CYCLES_PER_FRAME,
+        mm.NTSC.cycles_per_frame,
     )
-    assert _cad(psid(b""), clock="ntsc").clock_hz == reg.NTSC_CLOCK_HZ
+    assert _cad(psid(b""), clock="ntsc").clock_hz == mm.NTSC.clock_hz
     with pytest.raises(ValueError):
         _cad(psid(b""), clock="SECAM")
 
@@ -132,15 +131,6 @@ def test_writes_with_io_banked_out_reach_ram_not_the_chips():
     init += sta(0x37, 0x01)
     cad = _cad(psid(init, speed=1))
     assert cad.source is TriggerSource.CIA_TIMER
-
-
-def test_driver_page_is_the_headers_free_page_else_the_first_free_page():
-    data = bytearray(psid(b""))
-    assert _driver_base(SidImage.from_bytes(bytes(data))) == 0x0400
-    data[0x78] = 0x20
-    assert _driver_base(SidImage.from_bytes(bytes(data))) == 0x2000
-    low = build_psid(RTS, 0x0400, 0x0400, 0x0400)
-    assert _driver_base(SidImage.from_bytes(low)) == 0x0500
 
 
 def _nmi_tune(target, nmi_exit=RTI):

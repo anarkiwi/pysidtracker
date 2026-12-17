@@ -4,8 +4,9 @@ import pytest
 
 from vagrant_moses import memmap as mm
 
-from pysidtracker import irqhost, pack_multi_sid_config
-from pysidtracker import registers as reg
+from pypsid import pack_multi_sid_config
+
+from pysidtracker import irqhost
 from pysidtracker.errors import SidParseError
 from pysidtracker.irqhost import (
     InterruptHost,
@@ -20,7 +21,7 @@ from pysidtracker.testing import whole_song
 from . import irqhost_tunes as tunes
 from .helpers import assemble, build_psid, build_psid_embedded_load
 
-PAL_LINE, PAL_FRAME = mm.PAL.cycles_per_line, reg.PAL_CYCLES_PER_FRAME
+PAL_LINE, PAL_FRAME = mm.PAL.cycles_per_line, mm.PAL.cycles_per_frame
 QUIET = """
 init: SEI
   LDA #$7F
@@ -99,8 +100,8 @@ def test_unplayable_images_are_rejected(data, match):
 
 def test_clock_follows_the_header_or_the_override():
     data = tunes.build("ntsc_raster")
-    assert InterruptHost(data).clock_hz == reg.NTSC_CLOCK_HZ
-    assert InterruptHost(data, clock="pal").clock_hz == reg.PAL_CLOCK_HZ
+    assert InterruptHost(data).clock_hz == mm.NTSC.clock_hz
+    assert InterruptHost(data, clock="pal").clock_hz == mm.PAL.clock_hz
     with pytest.raises(ValueError):
         InterruptHost(data, clock="secam")
 
@@ -175,7 +176,7 @@ def test_frames_without_interrupts_are_unplayable():
     [
         ("raster_kernal", "pal_video", PAL_FRAME),
         ("psid_cia", "cia_timer", 0x3001),
-        ("ntsc_raster", "ntsc_video", reg.NTSC_CYCLES_PER_FRAME),
+        ("ntsc_raster", "ntsc_video", mm.NTSC.cycles_per_frame),
     ],
 )
 def test_host_cadence_measures_the_play_source(name, source, cpc):

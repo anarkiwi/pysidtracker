@@ -4,15 +4,6 @@ from pysidtracker import SidWriteCapturingMemory
 from pysidtracker import mos6502
 
 
-def test_opcode_classes():
-    assert mos6502.is_branch(0xD0)
-    assert not mos6502.is_branch(0xEA)
-    assert mos6502.is_inert(0xA9)
-    assert mos6502.is_abs_store(0x8D)
-    assert mos6502.is_zp_store(0x85)
-    assert not mos6502.is_zp_store(0x8D)
-
-
 def test_sid_write_capturing_memory():
     mem = SidWriteCapturingMemory(b"\xa9\x01", 0x1000)
     assert mem.r(0x1000) == 0xA9

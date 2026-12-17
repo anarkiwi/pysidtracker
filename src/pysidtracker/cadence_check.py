@@ -17,7 +17,7 @@ from tqdm import tqdm
 
 from vagrant_moses import memmap as mm
 
-from .header import parse_sid_header
+from .image import sid_header
 from .oracle import SidtraceUnavailable, cached_sidtrace, play_source, raise_cycles
 from .jobs import deadline, results
 from .survey import (
@@ -99,7 +99,7 @@ def check(job):
     """One tune's comparison row (see ``FIELDS``)."""
     sid_path, tune, work, cadence, seconds, timeout = job
     data = Path(sid_path).read_bytes()
-    ntsc = (parse_sid_header(data).flags >> 2) & 3 == 2
+    ntsc = (sid_header(data).flags >> 2) & 3 == 2
     frame = mm.NTSC.cycles_per_frame if ntsc else mm.PAL.cycles_per_frame
     row = _tune_row(tune)
     row["clock"] = "NTSC" if ntsc else "PAL"

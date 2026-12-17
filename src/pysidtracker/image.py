@@ -14,10 +14,19 @@ from typing import List, Optional, Tuple
 from vagrant_moses.memmap import IO_BASE, IO_LAST
 
 from . import _scan
-from .errors import SidParseError
-from .header import SidHeader, parse_sid_header
+import pypsid
+from pypsid import SidHeader
+
+from .errors import SidFormatError, SidParseError, reraise_as
 
 MEM_SIZE = 0x10000
+
+
+def sid_header(data: bytes) -> SidHeader:
+    """The :class:`pypsid.SidHeader` of ``data``; a malformed header raises
+    :class:`~pysidtracker.errors.SidFormatError`."""
+    with reraise_as(SidFormatError, pypsid.SidFormatError):
+        return pypsid.parse_sid_header(data)
 
 
 def load_prefix(addr: int) -> bytes:
@@ -95,7 +104,7 @@ class SidImage:
     @classmethod
     def from_sid(cls, data: bytes) -> "SidImage":
         """Load a PSID/RSID container into a 64 KiB image."""
-        header = parse_sid_header(data)
+        header = sid_header(data)
         image = bytes(data[header.data_start : len(data) - header.trailer_size])
         container = bytes(data[: header.data_start])
         load = header.real_load_address

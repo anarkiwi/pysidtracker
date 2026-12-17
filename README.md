@@ -12,10 +12,9 @@ API.
 
 ## Components
 
-- `parse_sid_header` / `SidHeader` / `write_psid` — PSID/RSID v1-v5 container
-  headers: v5 variable-length metadata, multi-SID layouts (`sid_addresses`,
-  up to 15 chips), panning (`sid_panning`, `panning`), FM OPL and embedded
-  song lengths.
+- PSID/RSID container headers are [pypsid](https://github.com/anarkiwi/pypsid)'s
+  (`pypsid.parse_sid_header`, `SidHeader`, `write_psid`); `image.sid_header` reads one
+  with a malformed header raised as `SidFormatError`.
 - `SidImage` — a loaded 64 KiB C64 memory image with absolute-addressed
   accessors, from a `.sid` container or a bare `.prg`.
 - `read_bytes` — path / `bytes` / file-like source dispatch.
@@ -109,7 +108,7 @@ API.
 - `loader` — the flat PSID/RSID loader for hosts with their own 64 KiB memory:
   `load_psid` (`(mem, load, init, play)`, honouring the in-body load address),
   `psid_image` (load bounds), `psid_songs`, `is_ntsc`, `is_rsid`, `psid_speed`
-  and `speed_cia` — every one over the shared `parse_sid_header` / `SidImage`
+  and `speed_cia` — every one over the shared `sid_header` / `SidImage`
   container parsing.
 - `roms` — vagrant-moses' C64 ROM fetch, SHA-256 check and mapping (`fetch_rom`,
   `resolve_rom`, `rom_image`, `apply_roms`), cached beside the tunes. The ROMs
@@ -117,10 +116,9 @@ API.
 - `kernalhost` — `KernalHost` runs a whole C64 program with the real KERNAL
   file/keyboard calls serviced on a host directory, and `sys_addr` reads a BASIC
   `SYS` stub (vagrant-moses' `kernal`, raising `KernalHostError`).
-- `d64` — release media through vagrant-moses' readers: `read_d64`, and
-  `iter_prgs` over nested zip/gzip, d64 (35/40/42 tracks, error block), d71, d81,
-  t64 and p00; `pysidtracker media extract SRC... -o DIR` writes every PRG with a
-  `sha256 size $load path` index line.
+- `d64` — release media through vagrant-moses' readers (`vagrant_moses.media`):
+  `read_d64`; `pysidtracker media extract SRC... -o DIR` writes every PRG of nested
+  zip/gzip, d64, d71, d81, t64 and p00 with a `sha256 size $load path` index line.
 - `fixtures` — CSDB (csdb.dk) native-format editor files (GoatTracker/DMCSID/JCH)
   are copyright works and never committed: `fetch_csdb` scrapes release pages and
   downloads every file into a gitignored, resume-safe cache indexed by SHA-256 in
@@ -140,8 +138,10 @@ API.
   of the parsers), `parse_prg`, and `encode_cstr` / `decode_cstr`.
 - `SidImage` absolute-address accessors — `byte_at` / `word_at` / `contains` /
   `poke`, relocation-safe and bounds-checked.
-- `mos6502` — shared 6502 primitives: `OP_LEN`, opcode-class sets,
-  `SidWriteCapturingMemory`.
+- `mos6502` — the static walkers format readers find player entry points with
+  (`follow_jmp`, `walk_calls`, `track_x`, `called_x_values`) on cloudchaymber's opcodes,
+  and `SidWriteCapturingMemory`. Opcode tables, classes and lengths are
+  `cloudchaymber.isa` and `cloudchaymber.flow.graph.LEN`.
 - `MemPlayer` — per-frame register-diff player scaffold; subclasses implement
   `_init` / `_frame`; `MASK_PW_HI = True` nibble-masks the pulse-width-high
   registers in `snapshot` (as `EmuPlayer` does) to match the oracle grid.
@@ -150,8 +150,8 @@ API.
   `locate_note_freq` (find hi/lo tables from paired absolute-indexed reads).
 - `make_package_errors` — per-package error hierarchy factory whose `*ParseError`
   / `*FormatError` subclass the base ones, so base `except` clauses catch them.
-- `disasm` — disassemble any range of a `.sid`/`.prg` image (dejennings'
-  instruction text, so the NMOS illegal opcodes render as real mnemonics), with the header's
+- `disasm` — disassemble any range of a `.sid`/`.prg` image (dejennings' linear sweep
+  and instruction text, so the NMOS illegal opcodes render as real mnemonics), with the header's
   init/play entries labelled (`entry_labels`) and `image_after_init` the image
   state after the tune's init ran; backs the `pysidtracker disasm` command and
   replaces the per-repo disassembler scripts.

@@ -14,9 +14,10 @@ import abc
 from typing import Iterator, List, Optional, Tuple
 
 from vagrant_moses.memmap import SID_BASE
+from vagrant_moses.sidorder import REGS
 
 from .poweron import place_tune, power_on_ram
-from .registers import PW_HI_REGS, SID_REG_COUNT
+from .registers import PW_HI_REGS
 
 
 def play_frames(player, max_frames: Optional[int] = None) -> Iterator:
@@ -42,7 +43,7 @@ class MemPlayer(abc.ABC):
     """
 
     SID_BASE = SID_BASE
-    REG_COUNT = SID_REG_COUNT
+    REG_COUNT = REGS
     # True: :meth:`snapshot` keeps only the low nibble of the pulse-width-high
     # registers (:data:`~pysidtracker.registers.PW_HI_REGS`), the bits the SID
     # uses and the reference-grid convention.

@@ -1,6 +1,7 @@
 """The flat PSID/RSID loader against the container's documented fields."""
 
 import pytest
+from pypsid import write_psid
 
 from pysidtracker import (
     SidFormatError,
@@ -11,7 +12,6 @@ from pysidtracker import (
     psid_speed,
     psid_songs,
     speed_cia,
-    write_psid,
 )
 
 BODY = bytes(range(1, 21))
@@ -49,9 +49,6 @@ def test_songs_speed_and_clock():
     assert psid_speed(data) == 0b101
     assert [speed_cia(data, i) for i in range(3)] == [True, False, True]
     assert speed_cia(data) is True
-
-
-def test_pal_header_is_not_ntsc():
     assert not is_ntsc(_container(flags=0x04))  # bits 2-3 == 0b01 = PAL
     assert not is_ntsc(
         write_psid(load=0, init=1, play=2, image=BODY, version=1, flags=0x08)

@@ -14,13 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
 from .errors import IncompleteComparison
 
 LEAD = 8
 NEAR = 3
-NREGS = reg.SID_REG_COUNT
+NREGS = REGS
 VOICE_ROLES = ("freq", "freq", "pw", "pw", "ctrl", "ad", "sr")
 GATE_COLS = [off + reg.CTRL for off in reg.SID_VOICE_OFFSET]
 ROLES = [n for _ in range(reg.SID_VOICES) for n in VOICE_ROLES] + [

@@ -10,10 +10,10 @@ from __future__ import annotations
 from typing import Iterable, Optional, Sequence, Tuple, Union
 
 from vagrant_moses import memmap as mm
+from pypsid import write_psid
 
 from .emu import run_to_rts, run_to_rts_until, set_iomap
 from .errors import SidError
-from .header import write_psid
 from .image import SidImage
 from .oracle import SID_VOLUME, boot_flat
 

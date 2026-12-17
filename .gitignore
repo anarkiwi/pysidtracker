@@ -242,3 +242,4 @@ core
 
 # playspec complexity reports
 .complexity/
+/out/

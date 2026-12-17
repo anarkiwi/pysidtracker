@@ -19,6 +19,7 @@ from vagrant_moses import memmap as mm
 from vagrant_moses import machine as vagrant_machine
 from vagrant_moses.machine import Machine, NativeSid, boot_cycle
 from vagrant_moses.roms import KERNAL_VECTORS
+from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
 from .cadence import Cadence, TriggerSource, _driver_base, _iomap, playroutine_cadence
@@ -461,7 +462,7 @@ class InterruptHost:
         return self._frames(chip, source, cycles_per_frame)
 
     def _frames(self, chip: int, source: str, cpf: int) -> Iterator[List[int]]:
-        raw, state = self._raw, [0] * reg.SID_REG_COUNT
+        raw, state = self._raw, [0] * REGS
         pos, prev = 0, None
 
         def apply(until: int) -> None:
@@ -469,7 +470,7 @@ class InterruptHost:
             self._sync()
             while pos < len(raw) and raw[pos][0] < until:
                 _, ch, register, value = raw[pos]
-                if ch == chip and register < reg.SID_REG_COUNT:
+                if ch == chip and register < REGS:
                     state[register] = (
                         value & 0x0F if register in reg.PW_HI_REGS else value
                     )
@@ -527,7 +528,7 @@ class InterruptPlayer(MemPlayer):
         self._backend = backend
         self.host: Optional[InterruptHost] = None
         self._iter: Optional[Iterator[List[int]]] = None
-        self._row = [0] * reg.SID_REG_COUNT
+        self._row = [0] * REGS
         self._played = 0
         super().__init__(b"", 0, subtune)
 

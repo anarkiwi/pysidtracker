@@ -29,12 +29,12 @@ from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from vagrant_moses import memmap as mm
+from pypsid import SidHeader
 
 from .emu import live_ram, observe_data_access, run_to_rts, sync_ram, wire_mpu
 from .errors import SidParseError
 from .poweron import psid_init_bank
 from .registers import sid_model_for_flags
-from .header import SidHeader
 from .image import SidImage
 
 JMP_ABS = 0x4C
@@ -225,10 +225,6 @@ def run_init(image: SidImage, subtune: int = 0, max_cycles: int = 8_000_000) -> 
 
 # init effects: what one song's init leaves behind (song -> subtune resolution).
 
-# Hardware registers, not song data: excluded from recorded cell traffic.
-_IO_PAGE_LO = 0xD000
-_IO_PAGE_HI = 0xDFFF
-
 # The play/IRQ vectors and timer latches a tune installs (as trace_init reports).
 _JUMP_CELLS = frozenset(
     (
@@ -299,7 +295,7 @@ def _cell_watched(address: int, watch: Optional[Set[int]]) -> bool:
         return address in watch
     if _STACK_LO <= address < _STACK_HI:
         return False
-    return not _IO_PAGE_LO <= address <= _IO_PAGE_HI
+    return not mm.IO_BASE <= address <= mm.IO_LAST
 
 
 def written_word(writes: Dict[int, int], lo: int, hi: int) -> Optional[int]:

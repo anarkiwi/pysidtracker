@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from ..header import parse_sid_header
+from ..image import sid_header
 from ..image import SidImage
 from ..jobs import imap
 from ..snapshot import load_spec
@@ -44,7 +44,7 @@ def _python(args) -> None:
 def _player(args, spec=None) -> SpecPlayer:
     data = read_bytes(args.tune)
     image = SidImage.from_bytes(data)
-    header = parse_sid_header(data)
+    header = sid_header(data)
     entries = load_spec(args.entries) if args.entries else None
     return SpecPlayer(
         load(args.spec) if spec is None else spec,

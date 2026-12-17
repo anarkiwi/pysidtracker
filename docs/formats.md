@@ -69,4 +69,5 @@ nothing is derived. `kwargs` go to `SpecPlayer` and override the derived values.
 `notes` is a clock in Hz: the player then answers every read of a table the spec
 declares with `notes(...)` by the standard equal-tempered word
 ([Standard notes](playspec.md#standard-notes)); `notes=True` is the tune's clock
-(`PAL_CLOCK_HZ` or `NTSC_CLOCK_HZ` by the header flags; PAL without a `sid`).
+(`vagrant_moses.memmap` `PAL.clock_hz` or `NTSC.clock_hz` by the header flags; PAL
+without a `sid`).
