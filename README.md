@@ -150,8 +150,8 @@ API.
   `locate_note_freq` (find hi/lo tables from paired absolute-indexed reads).
 - `make_package_errors` — per-package error hierarchy factory whose `*ParseError`
   / `*FormatError` subclass the base ones, so base `except` clauses catch them.
-- `disasm` — disassemble any range of a `.sid`/`.prg` image (on jennings, so
-  the NMOS illegal opcodes render as real mnemonics), with the header's
+- `disasm` — disassemble any range of a `.sid`/`.prg` image (dejennings'
+  instruction text, so the NMOS illegal opcodes render as real mnemonics), with the header's
   init/play entries labelled (`entry_labels`) and `image_after_init` the image
   state after the tune's init ran; backs the `pysidtracker disasm` command and
   replaces the per-repo disassembler scripts.

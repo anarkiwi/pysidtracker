@@ -1,7 +1,9 @@
 """Tests for the MemPlayer scaffold and the reglog player helper."""
 
 from pysidtracker import MemPlayer
-from pysidtracker.registers import PW_HI_REGS, SID_BASE
+from vagrant_moses.memmap import SID_BASE
+
+from pysidtracker.registers import PW_HI_REGS
 from pysidtracker.testing import whole_song
 
 

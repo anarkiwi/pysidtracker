@@ -19,16 +19,19 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from cloudchaymber.flow.graph import LEN
+from dejennings import insn_text
+from dejennings.decode import as_image
+from vagrant_moses import memmap as mm
 
 from . import registers as reg
 from .gridcmp import REG_NAMES
 from .image import SidImage
-from .mos6502 import OP_LEN
 from .player import MemPlayer
 from .variants import _decode, _digest
 from .whydiff import player_roots, sid_cell
 
-_SID = reg.SID_BASE
+_SID = mm.SID_BASE
 _NREG = reg.SID_REG_COUNT
 _CF_MNEMONICS = frozenset(
     "BPL BMI BVC BVS BCC BCS BNE BEQ JSR JMP RTS RTI BRK JAM".split()
@@ -123,7 +126,7 @@ def _first(frame, fid, when, nframes: int, width: int):
 
 # --- 6502 -------------------------------------------------------------------
 
-_OPLEN = np.asarray(OP_LEN, np.int64)
+_OPLEN = LEN.astype(np.int64)
 
 
 @functools.lru_cache(maxsize=1)
@@ -144,14 +147,14 @@ class StaticCode:
 
     def __init__(self, mem: bytes, lo: int, hi: int, labels: Dict[str, int], smc=()):
         self.mem, self.lo, self.hi = mem, lo, hi
-        self._labels = labels
+        self._image = as_image(mem)
+        self._names = {addr: name for name, addr in labels.items()}
         self.smc = set(smc)
         self._insn: Dict[int, Tuple[str, str, int, tuple]] = {}
         self.pred: Dict[int, int] = {}
         self.seen: set = set()
         self.calls: Dict[int, int] = {}
         self.edges: set = set()
-        self._dis = None
 
     def inspan(self, pc: int) -> bool:
         return self.lo <= pc < self.hi
@@ -160,7 +163,9 @@ class StaticCode:
         """``(mnemonic, mode, length, normalised form)`` of the instruction at ``pc``."""
         got = self._insn.get(pc)
         if got is None:
-            length, mn, mode, operand = _decode(self.mem, pc, self.lo, self.lo, self.hi)
+            length, mn, mode, operand = _decode(
+                self._image, pc, self.lo, self.lo, self.hi
+            )
             if operand.startswith("rel:"):
                 operand = "span"
             if mode == "imm" or self.smc.intersection(range(pc + 1, pc + length)):
@@ -273,16 +278,7 @@ class StaticCode:
 
     def text(self, pc: int) -> str:
         """``$PC disassembly`` of the instruction at ``pc``."""
-        if self._dis is None:
-            from jennings.devices.mpu6502 import MPU
-            from jennings.disassembler import Disassembler
-            from jennings.utils.addressing import AddressParser
-
-            self._dis = Disassembler(
-                MPU(memory=bytearray(self.mem)),
-                AddressParser(labels=dict(self._labels)),
-            )
-        return f"${pc:04X} {self._dis.instruction_at(pc)[1]}"
+        return f"${pc:04X} {insn_text(self._image, pc, self._names)[1]}"
 
     def edge_names(self, edges=()) -> Dict[tuple, str]:
         """Each static edge and each of ``edges`` (``(src, dst)``, -1: out) to its

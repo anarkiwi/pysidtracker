@@ -16,12 +16,12 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
+from cloudchaymber.flow.graph import LEN
 from tqdm import tqdm
 
 from .faultloc import min_cover
 from .gridcmp import LEAD, REG_NAMES, verdict_lead
 from .image import SidImage
-from .mos6502 import OP_LEN
 from .oracle import register_grid
 from .pathdiff import apply_patch, as_subject, play
 from .paths import PathTrace, cpu_paths, py_paths, py_sources, static_code
@@ -212,7 +212,7 @@ def data_mask(data: bytes, subtune: int, nframes: int, code=None) -> np.ndarray:
     code = code or static_code(data, subtune)
     offs = executed_offsets(image, subtune=subtune, nframes=nframes)
     starts = np.union1d(image.load + np.asarray(offs, int), sorted(code.seen))
-    lens = np.asarray(OP_LEN, int)[np.frombuffer(bytes(image.mem), np.uint8)[starts]]
+    lens = LEN[np.frombuffer(bytes(image.mem), np.uint8)[starts]].astype(int)
     spans = starts[:, None] + np.arange(3)
     mask = np.zeros(0x10000, bool)
     mask[image.load : image.end] = True

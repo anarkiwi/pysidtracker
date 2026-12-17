@@ -27,10 +27,12 @@ from typing import (
 )
 
 from cloudchaymber.isa import MODE_LEN
+from dejennings import decode, insn_text
+from dejennings.decode import as_image
 
 from .census import write_csv
 from .formats import find_format
-from .errors import EmulatorUnavailable, SidParseError
+from .errors import SidParseError
 from .image import SidImage
 
 _TERMINATORS = frozenset("BPL BMI BVC BVS BCC BCS BNE BEQ JSR JMP RTS RTI BRK".split())
@@ -114,23 +116,20 @@ def _decode(
     code: Optional[Container[int]] = None,
     data_ids: Optional[Dict[int, int]] = None,
 ) -> Tuple[int, str, str, str]:
-    """``(length, mnemonic, mode, operand)`` of the instruction at ``pc``."""
-    from cloudchaymber.isa import OPCODES
-
-    opcode = mem[pc] & 0xFF
-    mnemonic, mode = OPCODES[opcode]
-    length = MODE_LEN.get(mode, 1)
+    """``(length, mnemonic, mode, operand)`` of the instruction at ``pc`` of the
+    64 KiB image ``mem`` (:func:`dejennings.decode.as_image`)."""
+    mnemonic, mode, length = decode(mem, pc).shape()
     if mode == "imm":
-        operand = str(mem[pc + 1] & 0xFF)
+        operand = str(int(mem[pc + 1]))
     elif mode == "rel":
-        raw = mem[pc + 1] & 0xFF
+        raw = int(mem[pc + 1])
         operand = str(raw - 0x100 if raw & 0x80 else raw)
     elif mode in ("impl", "acc"):
         operand = ""
     elif length == 2:
         operand = "zp"
     else:
-        addr = (mem[pc + 1] & 0xFF) | ((mem[pc + 2] & 0xFF) << 8)
+        addr = int(mem[pc + 1]) | int(mem[pc + 2]) << 8
         operand = _op_class(addr, base, lo, hi, code, data_ids)
     return length, mnemonic, mode, operand
 
@@ -319,24 +318,6 @@ class Signature:
         return len(a & b) / union if union else 0.0
 
 
-def _disassembler(image: SidImage):
-    """A jennings Disassembler over the image's memory, with entry labels."""
-    try:
-        from jennings.disassembler import Disassembler
-        from jennings.devices.mpu6502 import MPU
-        from jennings.utils.addressing import AddressParser
-    except ImportError as exc:  # pragma: no cover - jennings is a core dependency
-        raise EmulatorUnavailable(
-            "jennings is required to fingerprint a player: pip install pysidtracker"
-        ) from exc
-    from .disasm import entry_labels
-
-    return Disassembler(
-        MPU(memory=bytearray(image.mem)),
-        AddressParser(labels=dict(entry_labels(image))),
-    )
-
-
 def build_signature(
     data: Union[bytes, bytearray, SidImage],
     *,
@@ -360,11 +341,14 @@ def build_signature(
             f"no executed instructions in the loaded span of {hex(base)}..{hex(hi)}"
         )
 
-    disasm = _disassembler(image)
+    from .disasm import entry_labels
+
+    mem = as_image(image.mem)
+    names = {addr: name for name, addr in entry_labels(image).items()}
     code = set()
     for offset in set(ordered):
         pc = base + offset
-        length = _decode(image.mem, pc, base, image.load, hi)[0]
+        length = _decode(mem, pc, base, image.load, hi)[0]
         code.update(range(pc, pc + length))
     data_ids: Dict[int, int] = {}
     info: Dict[int, NormInsn] = {}
@@ -372,13 +356,8 @@ def build_signature(
         if offset in info:
             continue
         pc = base + offset
-        _, mn, mode, operand = _decode(
-            image.mem, pc, base, image.load, hi, code, data_ids
-        )
-        try:
-            text = disasm.instruction_at(pc)[1]
-        except Exception:  # pylint: disable=broad-except
-            text = f"{mn} ?"
+        _, mn, mode, operand = _decode(mem, pc, base, image.load, hi, code, data_ids)
+        text = insn_text(mem, pc, names)[1]
         info[offset] = NormInsn(offset, mn, mode, operand, text)
 
     insns = tuple(info[o] for o in sorted(info))

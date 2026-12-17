@@ -4,8 +4,9 @@ import dataclasses
 
 import pytest
 
+from vagrant_moses.memmap import SID_BASE
+
 from pysidtracker import (
-    SID_BASE,
     BaseSidParser,
     FormatCommand,
     MemPlayer,

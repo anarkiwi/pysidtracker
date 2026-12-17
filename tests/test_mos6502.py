@@ -1,21 +1,7 @@
-import pytest
-
 """Tests for the shared MOS 6502 primitives."""
 
-from pysidtracker import OP_LEN, SidWriteCapturingMemory
+from pysidtracker import SidWriteCapturingMemory
 from pysidtracker import mos6502
-
-
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
-def test_op_len_table():
-    assert len(OP_LEN) == 256
-    assert set(OP_LEN) == {1, 2, 3}
-    # Known lengths.
-    assert OP_LEN[0xA9] == 2  # LDA #imm
-    assert OP_LEN[0x8D] == 3  # STA abs
-    assert OP_LEN[0x60] == 1  # RTS
-    assert OP_LEN[0x4C] == 3  # JMP abs
-    assert OP_LEN[0xEA] == 1  # NOP
 
 
 def test_opcode_classes():
@@ -25,8 +11,6 @@ def test_opcode_classes():
     assert mos6502.is_abs_store(0x8D)
     assert mos6502.is_zp_store(0x85)
     assert not mos6502.is_zp_store(0x8D)
-    assert mos6502.disasm_len(0x8D) == 3
-    assert mos6502.disasm_len(0x100) is None
 
 
 def test_sid_write_capturing_memory():

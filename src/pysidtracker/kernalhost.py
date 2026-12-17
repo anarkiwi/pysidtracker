@@ -1,7 +1,7 @@
 """Run a whole C64 program (editor/packer) headlessly, KERNAL file I/O on the host.
 
-The host is :class:`vagrant_moses.kernal.KernalHost`, servicing the real KERNAL
-jump table (:data:`JUMP_TABLE`) and register ABI; this module adds
+The host is :class:`vagrant_moses.kernal.KernalHost`, servicing the KERNAL calls
+:data:`vagrant_moses.kernal.SERVICED` names through the register ABI; this module adds
 :class:`~pysidtracker.image.SidImage` input and SidError-based exceptions.
 """
 
@@ -10,7 +10,6 @@ from __future__ import annotations
 import functools
 
 from vagrant_moses import kernal as _kernal
-from vagrant_moses.kernal import JUMP_TABLE
 
 from .errors import KernalHostError
 from .image import SidImage
@@ -46,4 +45,4 @@ class KernalHost(_kernal.KernalHost):
     run_to_unpacked = _sid_errors(_kernal.KernalHost.run_to_unpacked)
 
 
-__all__ = ["JUMP_TABLE", "KernalHost", "sys_addr"]
+__all__ = ["KernalHost", "sys_addr"]

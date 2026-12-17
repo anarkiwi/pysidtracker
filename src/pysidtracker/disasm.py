@@ -1,17 +1,18 @@
 """Disassemble a ``.sid``/``.prg`` image range (the shared reverse-engineering aid).
 
-On jennings' disassembler -- which decodes the NMOS illegal opcodes the
-packed/crunched playroutines lean on as real mnemonics -- over the image's own
-64 KiB memory, with the SID header's init/play entries named as labels. Every
-dependent repo's per-repo disassembler script reduces to this.
+On dejennings' instruction text -- the NMOS illegal opcodes as real mnemonics --
+over the image's own 64 KiB memory, with the SID header's init/play entries named
+as labels.
 """
 
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple
 
+import numpy as np
+from dejennings import insn_text
+
 from .detect import resolve_entry_points, run_init
-from .errors import EmulatorUnavailable
 from .image import MEM_SIZE, SidImage
 
 Row = Tuple[int, bytes, str]
@@ -42,24 +43,16 @@ def disassemble(
 
     ``start``/``end`` default to the image's loaded region. ``labels`` (e.g.
     :func:`entry_labels`) are shown in an operand in place of the labelled
-    address. Raises :class:`EmulatorUnavailable` if ``jennings`` is missing.
+    address.
     """
-    try:
-        from jennings.devices.mpu6502 import MPU
-        from jennings.disassembler import Disassembler
-        from jennings.utils.addressing import AddressParser
-    except ImportError as exc:  # pragma: no cover - jennings is a core dependency
-        raise EmulatorUnavailable(
-            "jennings is required to disassemble: pip install pysidtracker"
-        ) from exc
-
     start = image.load if start is None else start
     end = image.end if end is None else end
-    dis = Disassembler(MPU(memory=image.mem), AddressParser(labels=dict(labels or {})))
+    mem = np.frombuffer(image.mem, np.uint8)
+    names = {addr: name for name, addr in (labels or {}).items()}
     rows: List[Row] = []
     pc = start
     while pc < end:
-        length, text = dis.instruction_at(pc)
+        length, text = insn_text(mem, pc, names)
         rows.append((pc, bytes(image.mem[pc : pc + length]), text))
         pc += length
     return rows

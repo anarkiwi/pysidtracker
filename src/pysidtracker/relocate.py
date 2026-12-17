@@ -1,6 +1,6 @@
 """Relocate 6502 player code: find the instructions it runs, move its operands.
 
-:func:`walk_code` is a recursive-descent code walk; :func:`relocate_operands`
+:func:`walk_code` is dejennings' recursive descent; :func:`relocate_operands`
 retargets the absolute operands of the walked code for a moved region;
 :func:`store_stub` and :func:`init_fixup` emit the init code of a relocated image.
 """
@@ -9,48 +9,40 @@ from __future__ import annotations
 
 from typing import Container, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from cloudchaymber.isa import OPCODES, s8
+from dejennings import descend
 
 from .errors import SidParseError
-from .mos6502 import (
-    BRANCH_OPS,
-    OP_JMP,
-    OP_JSR,
-    OP_LEN,
-    RETURN_OPS,
-    peek_word,
-)
+from .mos6502 import peek_word
 
-JAM_OPS = frozenset(op for op in range(256) if OPCODES[op][0] == "JAM")
-STOP_OPS = RETURN_OPS | JAM_OPS | {OP_JMP}
-FORCED_BRANCHES = {0x90: 0x18, 0xB0: 0x38, 0x50: 0xB8}
+# The CPU port value of an all-RAM view: the walk reads the span as code wherever it lies.
+_ALL_RAM = 0x30
 
 
 def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
     """``{address: length}`` of each instruction the code at ``starts`` reaches
-    in ``[lo, hi)``.
-
-    ``JSR``/``JMP``/branch targets are queued; a branch its flag-setting
-    predecessor forces (``CLC; BCC``, ``SEC; BCS``, ``CLV; BVC``) and
-    ``JMP``/``RTS``/``RTI``/``BRK``/``JMP ()``/``JAM`` end a path.
+    in ``[lo, hi)``: :func:`dejennings.descend` inside the span, all RAM, with the
+    branch sides cloudchaymber proves unreachable (``CLC; BCC``...) not followed and
+    each self-modified transfer also taken to the target its operand holds now.
     """
-    code: Dict[int, int] = {}
-    todo = list(starts)
-    while todo:
-        pc, last = todo.pop(), None
-        while lo <= pc < hi and pc not in code:
-            op = image.peek(pc)
-            code[pc] = OP_LEN[op]
-            if op in (OP_JSR, OP_JMP):
-                todo.append(peek_word(image, pc + 1))
-            elif op in BRANCH_OPS:
-                todo.append((pc + 2 + s8(image.peek(pc + 1))) & 0xFFFF)
-                if last is not None and FORCED_BRANCHES.get(op) == last:
-                    break
-            if op in STOP_OPS:
-                break
-            pc, last = pc + OP_LEN[op], op
-    return code
+    roots = [s & 0xFFFF for s in starts]
+
+    def as_loaded(_mem, insns, _unresolved):
+        return {
+            pc: [insn.target]
+            for pc, insn in insns.items()
+            if insn.target is not None
+            and insn.target not in insns
+            and lo <= insn.target < hi
+        }
+
+    listing = descend(
+        image.mem,
+        roots,
+        inside=[(lo, hi)],
+        ports={s: _ALL_RAM for s in roots},
+        resolvers=(as_loaded,),
+    )
+    return {pc: insn.size for pc, insn in sorted(listing.insns.items())}
 
 
 def relocate_operands(
