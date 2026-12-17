@@ -32,25 +32,6 @@ def _psid(
     )
 
 
-def test_header_entries_and_ports():
-    data = bytearray(_psid(init=0xA000, play=0xA003, load_at=0xA000))
-    img = sid_image(bytes(data))
-    assert img.kind == "psid" and img.merged() == [(0xA000, 0xA004)]
-    assert img.entries == {0xA000: "init", 0xA003: "play"}
-    assert img.ports[0xA000] == 0x36 and img.header["name"] == "Tune"
-    assert img.header["songs"] == 3
-    assert {0xA000, 0xA003} <= set(dj.descend(img).insns)
-    rsid = sid_image(_psid("RSID", play=0))
-    assert rsid.kind == "rsid" and rsid.entries == {0x1000: "init"}
-    assert rsid.ports[0x1000] == 0x37
-
-
-def test_jump_slots_are_entries():
-    body = b"\x4c\x09\x10\x4c\x0a\x10\x4c\x0b\x10\x60\x60\x60"
-    img = sid_image(_psid(init=0, play=0, body=body))
-    assert img.entries == {0x1000: "init", 0x1003: "slot", 0x1006: "slot"}
-
-
 def test_rsid_basic_program_starts_at_its_sys_line():
     body = b"\x0b\x08\x0a\x00\x9e2061\x00\x00\x00\x60"
     img = sid_image(_psid("RSID", load_at=0x0801, init=0, play=0, body=body))
@@ -71,6 +52,18 @@ def test_unreadable_sid_is_a_load_error(tmp_path):
 
 
 def test_dis_runs_dejennings_on_a_sid(tmp_path, capsys):
+    img = sid_image(_psid(init=0xA000, play=0xA003, load_at=0xA000))
+    assert img.kind == "psid" and img.merged() == [(0xA000, 0xA004)]
+    assert img.entries == {0xA000: "init", 0xA003: "play"}
+    assert img.ports[0xA000] == 0x36 and img.header["name"] == "Tune"
+    assert img.header["songs"] == 3
+    assert {0xA000, 0xA003} <= set(dj.descend(img).insns)
+    rsid = sid_image(_psid("RSID", play=0))
+    assert rsid.kind == "rsid" and rsid.entries == {0x1000: "init"}
+    assert rsid.ports[0x1000] == 0x37
+    slots = b"\x4c\x09\x10\x4c\x0a\x10\x4c\x0b\x10\x60\x60\x60"
+    img = sid_image(_psid(init=0, play=0, body=slots))
+    assert img.entries == {0x1000: "init", 0x1003: "slot", 0x1006: "slot"}
     sid = tmp_path / "t.sid"
     sid.write_bytes(_psid(body=b"\x4c\x06\x10\x4c\x06\x10\x60"))
     assert (

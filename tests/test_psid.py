@@ -47,16 +47,8 @@ def tune():
     return data, image, run, log, driver
 
 
-def test_reference_records_calls(tune):
-    _, image, run, log, driver = tune
-    assert len(run["returns"]) == 21 and len(run["entries"]) >= 21
-    assert run["ret_pc"] in driver and image.header.play_address not in driver
-    reads = [a for _, a, _, w, pc in log if not w and pc not in driver]
-    assert reads and set(reads) == {0xD012}
-
-
-def test_driven_device_replays_the_machine(tune):
-    _, image, run, log, driver = tune
+def _replays(image, run, log, driver):
+    """The driven device replays the machine's reads, entries and returns."""
     entries, returns = run["entries"], run["returns"]
     inst = Device(P.driven(image, 0, run)).instance()
     mem = bytearray(run["ram"])
@@ -75,7 +67,12 @@ def test_driven_device_replays_the_machine(tune):
 
 
 def test_states_machine_and_play_p(tune):
-    data, image, run, _, _ = tune
+    data, image, run, log, driver = tune
+    assert len(run["returns"]) == 21 and len(run["entries"]) >= 21
+    assert run["ret_pc"] in driver and image.header.play_address not in driver
+    reads = [a for _, a, _, w, pc in log if not w and pc not in driver]
+    assert reads and set(reads) == {0xD012}
+    _replays(image, run, log, driver)
     play, states = P.psid_states(data)
     assert play == image.header.play_address and len(states) == 1
     mpu = states[0]
@@ -118,13 +115,24 @@ def test_entry_regs_are_checked_constant(tune):
     struct.pack_into(">H", never, 0x0C, 0)
     with pytest.raises(ValueError, match="entered play"):
         P.psid_entry_regs(bytes(never), 0, calls=5)
+    play = LOAD + 9
+    init = bytes([0xA2, 0x55, 0x20, play & 0xFF, play >> 8, 0xA2, 0x00, 0x60, 0xEA])
+    inits_play = _psid(init=init)
+    regs = P.psid_entry_regs(inits_play, 0, calls=20)
+    assert regs[1] == 0 and P.psid_states(inits_play)[1][0].x == 0
 
 
-@pytest.mark.parametrize(
-    "load, version, page, base",
-    [(0x1000, 2, 0, 0x0400), (0x0400, 1, 0, 0x0500), (0x1000, 2, 0xC0, 0xC000)],
-)
-def test_driver_page_leaves_room_for_a_stub(load, version, page, base):
+def test_driver_page_leaves_room_for_a_stub():
+    for load, version, page, base in (
+        (0x1000, 2, 0, 0x0400),
+        (0x0400, 1, 0, 0x0500),
+        (0x1000, 2, 0xC0, 0xC000),
+    ):
+        _check_driver_page(load, version, page, base)
+
+
+def _check_driver_page(load, version, page, base):
+    """The driver's page and its free tail for one header, kept by every call."""
     data = _psid(load=load, version=version, page=page)
     image = SidImage.from_bytes(data)
     span, free = P.driver_span(image), P.driver_free(image)
@@ -134,11 +142,3 @@ def test_driver_page_leaves_room_for_a_stub(load, version, page, base):
     regs, m = P.entry_run(image, 0, 50)
     assert len(regs) == 50
     assert m.ram[span.start : free.stop] == first.ram[span.start : free.stop]
-
-
-def test_only_the_drivers_calls_are_entries():
-    play = LOAD + 9
-    init = bytes([0xA2, 0x55, 0x20, play & 0xFF, play >> 8, 0xA2, 0x00, 0x60, 0xEA])
-    data = _psid(init=init)
-    regs = P.psid_entry_regs(data, 0, calls=20)
-    assert regs[1] == 0 and P.psid_states(data)[1][0].x == 0

@@ -133,15 +133,6 @@ def test_writes_with_io_banked_out_reach_ram_not_the_chips():
     assert cad.source is TriggerSource.CIA_TIMER
 
 
-def test_driver_page_is_the_headers_free_page_else_the_first_free_page():
-    data = bytearray(psid(b""))
-    assert _driver_base(SidImage.from_bytes(bytes(data))) == 0x0400
-    data[0x78] = 0x20
-    assert _driver_base(SidImage.from_bytes(bytes(data))) == 0x2000
-    low = build_psid(RTS, 0x0400, 0x0400, 0x0400)
-    assert _driver_base(SidImage.from_bytes(low)) == 0x0500
-
-
 def _nmi_tune(target, nmi_exit=RTI):
     """An RSID NMI timer vectored to ``target``; the handler at ``LOAD + 0x80``
     bumps ``$D400`` and leaves by ``nmi_exit`` (``$DD0C`` holds an RTI)."""

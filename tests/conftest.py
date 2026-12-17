@@ -2,8 +2,11 @@
 
 import hashlib
 import os
+import socket
+from urllib.parse import urlparse
 
 import pytest
+from vagrant_moses import roms
 
 from pysidtracker import emu
 from pysidtracker.testing import SONGLENGTHS
@@ -82,3 +85,22 @@ def one_engine(backend):
     """An engine-independent test: run it on the reference engine only."""
     if backend != "python":
         pytest.skip("engine-independent")
+
+
+@pytest.fixture(scope="session", name="real")
+def fixture_real():
+    """The verified real BASIC, CHARGEN and KERNAL by base and the booted-KERNAL image;
+    skips only when their mirror is unreachable."""
+    try:
+        if roms.poweron_writes() is None:
+            raise roms.RomFetchError("poweron: unavailable")
+        return roms.load_roms(("basic", "chargen", "kernal"))
+    except roms.RomFetchError as e:
+        host = urlparse(
+            os.environ.get("C64_ROM_MIRROR", roms.DEFAULT_ROM_MIRROR)
+        ).hostname
+        try:
+            socket.getaddrinfo(host, 443)
+        except OSError:
+            pytest.skip(f"real ROMs unavailable offline ({e})")
+        raise

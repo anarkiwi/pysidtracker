@@ -21,6 +21,8 @@ from pysidtracker.cadence import _driver_base
 from pysidtracker.header import write_psid
 from pysidtracker.image import SidImage
 
+pytestmark = pytest.mark.usefixtures("one_engine")
+
 SENTINEL = 0xCFF0
 #: A booted-KERNAL stand-in: runs across zero page, the stack, the vectors and a tune.
 RUNS = [(0x0002, b"\x11\x22\x33"), (0x0100, bytes(range(64))), (0x0300, b"\xa5" * 0x60)]
@@ -85,10 +87,15 @@ def _sidplayfp(kind, load, end, init, song, ntsc, image):
     return bytes(m.ram), skip
 
 
-@pytest.mark.parametrize("seed,case", list(enumerate(CASES)))
 @pytest.mark.usefixtures("booted")
-def test_boot_image_is_sidplayfps_ram(seed, case):
-    kind, load, end, init, song, ntsc = case
+def test_boot_image_is_sidplayfps_ram():
+    for seed, case in enumerate(CASES):
+        _check_boot(seed, *case)
+
+
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def _check_boot(seed, kind, load, end, init, song, ntsc):
+    """The boot RAM of one case against sidplayfp's, and the KERNAL vectors it points."""
     image = _image(seed)
     got = psid.psid_boot_image(kind, load, end, init, ntsc, image)
     assert isinstance(got, bytearray)
@@ -133,18 +140,6 @@ def test_driver_tails_enter_and_return_as_the_driver():
     assert code == bytes([0xAD, 0xEF, 0xCF, 0xF0, 0x00]) and ret == SENTINEL - 5
 
 
-def test_boot_image_defaults_to_poweron_ram():
-    got = psid.psid_boot_image("PSID", 0x1000, 0x1000, 0x1000, ntsc=True)
-    ram = c64.poweron_ram()
-    assert got[:0x3FF] != ram[:0x3FF]
-    assert got[0x0400:] == ram[0x0400:]
-    assert got[mm.PALNTS] == 0
-    assert c64.read_vector(got, c64.NMI_VEC[0]) == psid.PSID_JAM
-    assert [
-        c64.read_vector(got, a) for a in (mm.VARTAB, mm.ARYTAB, mm.STREND, mm.EAL)
-    ] == [0x1000] * 4
-
-
 def test_unknown_kind_is_refused():
     with pytest.raises(ValueError, match="MUS"):
         psid.psid_boot_image("MUS", 0x1000, 0x1010, 0x1000)
@@ -157,6 +152,15 @@ def test_rsid_offline_raises(monkeypatch):
     with pytest.raises(roms.RomFetchError):
         psid.psid_boot_image("RSID", 0x1000, 0x1010, 0x1000)
     assert psid.psid_boot_image("PSID", 0x1000, 0x1010, 0x1000)[mm.PALNTS] == 1
+    got = psid.psid_boot_image("PSID", 0x1000, 0x1000, 0x1000, ntsc=True)
+    ram = c64.poweron_ram()
+    assert got[:0x3FF] != ram[:0x3FF]
+    assert got[0x0400:] == ram[0x0400:]
+    assert got[mm.PALNTS] == 0
+    assert c64.read_vector(got, c64.NMI_VEC[0]) == psid.PSID_JAM
+    assert [
+        c64.read_vector(got, a) for a in (mm.VARTAB, mm.ARYTAB, mm.STREND, mm.EAL)
+    ] == [0x1000] * 4
 
 
 @pytest.mark.roms

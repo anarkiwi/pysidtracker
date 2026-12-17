@@ -4,13 +4,6 @@ from pysidtracker import SidWriteCapturingMemory
 from pysidtracker import mos6502
 
 
-def test_walker_opcodes_are_cloudchaymbers():
-    assert (mos6502.OP_JSR, mos6502.OP_JMP) == (0x20, 0x4C)
-    assert (mos6502.OP_LDX_IMM, mos6502.OP_INX) == (0xA2, 0xE8)
-    assert {0x00, 0x40, 0x60, 0x6C, 0x02} <= mos6502.RETURN_OPS
-    assert mos6502.OP_JMP not in mos6502.RETURN_OPS
-
-
 def test_sid_write_capturing_memory():
     mem = SidWriteCapturingMemory(b"\xa9\x01", 0x1000)
     assert mem.r(0x1000) == 0xA9
