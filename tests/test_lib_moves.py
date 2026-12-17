@@ -9,7 +9,7 @@ import pytest
 
 from pysidtracker.emu import live_ram, run_to_rts, wire_mpu
 from pysidtracker.gridcmp import change_offsets
-from pysidtracker.header import parse_sid_header, write_psid
+from pypsid import parse_sid_header, write_psid
 from pysidtracker.oracle import SidtraceRow, register_changes
 from pysidtracker.reglog import first_divergence
 from pysidtracker.relocate import init_fixup, store_stub

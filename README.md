@@ -12,10 +12,9 @@ API.
 
 ## Components
 
-- `parse_sid_header` / `SidHeader` / `write_psid` — PSID/RSID v1-v5 container
-  headers: v5 variable-length metadata, multi-SID layouts (`sid_addresses`,
-  up to 15 chips), panning (`sid_panning`, `panning`), FM OPL and embedded
-  song lengths.
+- PSID/RSID container headers are [pypsid](https://github.com/anarkiwi/pypsid)'s
+  (`pypsid.parse_sid_header`, `SidHeader`, `write_psid`); `image.sid_header` reads one
+  with a malformed header raised as `SidFormatError`.
 - `SidImage` — a loaded 64 KiB C64 memory image with absolute-addressed
   accessors, from a `.sid` container or a bare `.prg`.
 - `read_bytes` — path / `bytes` / file-like source dispatch.
@@ -109,7 +108,7 @@ API.
 - `loader` — the flat PSID/RSID loader for hosts with their own 64 KiB memory:
   `load_psid` (`(mem, load, init, play)`, honouring the in-body load address),
   `psid_image` (load bounds), `psid_songs`, `is_ntsc`, `is_rsid`, `psid_speed`
-  and `speed_cia` — every one over the shared `parse_sid_header` / `SidImage`
+  and `speed_cia` — every one over the shared `sid_header` / `SidImage`
   container parsing.
 - `roms` — vagrant-moses' C64 ROM fetch, SHA-256 check and mapping (`fetch_rom`,
   `resolve_rom`, `rom_image`, `apply_roms`), cached beside the tunes. The ROMs
@@ -156,15 +155,8 @@ API.
   init/play entries labelled (`entry_labels`) and `image_after_init` the image
   state after the tune's init ran; backs the `pysidtracker disasm` command and
   replaces the per-repo disassembler scripts.
-- `dis_cli` — PSID/RSID files for dejennings: `sid_image(data)` is the dejennings `Image`
-  with the header's init, play and `JMP`-slot entries, and `pysidtracker dis COMMAND TUNE.sid
-  ...` runs any dejennings command (`dis`, `xref`, `find`, `info`, `hex`, `trace`) on it.
-  `tools/hvsc_roundtrip.py` round-trips an HVSC sample ([docs/hvsc-roundtrip.md](docs/hvsc-roundtrip.md)).
-- `psid` — a PSID under sidplayfp's driver as jennings' proofs and vagrant-moses' lift host
-  see it: play's state and machine, entry registers, boot RAM and driver tail
-  ([docs/psid.md](docs/psid.md)).
 - `formats` / `maincli` — the one `pysidtracker` CLI (`info` / `reglog` / `wav`
-  / `disasm` / `dis`) that discovers installed formats through the `pysidtracker.formats`
+  / `disasm`) that discovers installed formats through the `pysidtracker.formats`
   entry-point group and runs against each format's parser + player, plus any
   subcommands it contributes (a name several formats contribute, such as
   `export`, runs the command of the format recognising the tune). A format package registers a `SidFormat` instead

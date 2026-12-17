@@ -43,6 +43,7 @@ dependencies = [
   "jennings>=0.39.0",
   "cloudchaymber>=0.13.0",
   "dejennings>=0.1.2",
+  "pypsid>=0.1.0",
   "pydexomizer>=0.1.2",
   "pylibresidfp>=0.1.0",
   "vagrant-moses[cpu]>=0.33.1",

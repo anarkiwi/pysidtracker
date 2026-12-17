@@ -4,7 +4,9 @@ import pytest
 
 from vagrant_moses import memmap as mm
 
-from pysidtracker import irqhost, pack_multi_sid_config
+from pypsid import pack_multi_sid_config
+
+from pysidtracker import irqhost
 from pysidtracker.errors import SidParseError
 from pysidtracker.irqhost import (
     InterruptHost,

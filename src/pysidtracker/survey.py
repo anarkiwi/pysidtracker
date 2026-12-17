@@ -57,7 +57,9 @@ from .gridcmp import (  # pylint: disable=unused-import
     compare_grids,
     min_lead,
 )
-from .header import PSID_MAGIC, RSID_MAGIC, parse_sid_header, write_psid
+from pypsid import PSID_MAGIC, RSID_MAGIC, write_psid
+
+from .image import sid_header
 from .image import SidImage
 from .irqhost import TunePlayer
 from .oracle import (
@@ -177,7 +179,7 @@ def _find_one(path):
     name = identify(data, _FIND["sigs"])
     if name is None or not _FIND["player"].search(name):
         return None
-    hdr = parse_sid_header(data)
+    hdr = sid_header(data)
     clock = "NTSC" if (hdr.flags >> 2) & 3 == 2 else "PAL"
     return hashlib.md5(data).hexdigest(), name, hdr.songs, clock
 
@@ -398,7 +400,7 @@ def check(job):
 
 def as_sid(data, init=None, play=None):
     """``data`` as a PSID/RSID: a container as is, a bare PRG wrapped by
-    :func:`~pysidtracker.header.write_psid` with ``init`` (default the PRG's
+    :func:`pypsid.write_psid` with ``init`` (default the PRG's
     load address) and ``play`` (default ``init + 3``)."""
     data = bytes(data)
     if data[:4] in (PSID_MAGIC, RSID_MAGIC):
@@ -531,7 +533,7 @@ def song_list(spec, count=1):
 def file_songs(path):
     """The subtune count of a PSID/RSID file (1 for a bare PRG)."""
     raw = Path(path).read_bytes()
-    return parse_sid_header(raw).songs if raw[:4] in (PSID_MAGIC, RSID_MAGIC) else 1
+    return sid_header(raw).songs if raw[:4] in (PSID_MAGIC, RSID_MAGIC) else 1
 
 
 def _file_row(job):

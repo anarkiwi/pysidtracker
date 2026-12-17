@@ -18,7 +18,7 @@ from vagrant_moses.machine import Machine
 
 from pysidtracker import irqhost, psid
 from pysidtracker.cadence import _driver_base
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.image import SidImage
 
 pytestmark = pytest.mark.usefixtures("one_engine")

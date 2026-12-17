@@ -21,7 +21,7 @@ from tqdm import tqdm
 from . import jobs
 from .census import tune_paths
 from .formats import SidFormat, find_format
-from .header import parse_sid_header
+from .image import sid_header
 from .rendercache import HIT, MISS, RenderCache, digest
 from .source import read_bytes
 from .testing import song_frames
@@ -70,7 +70,7 @@ def _digest_of(probe: Probe, model: Any) -> str:
 def _start_song(data: bytes) -> int:
     """The 1-based start song of a PSID/RSID ``data`` (1 for a bare PRG)."""
     try:
-        return parse_sid_header(data).start_song
+        return sid_header(data).start_song
     except Exception:  # pylint: disable=broad-except
         return 1
 

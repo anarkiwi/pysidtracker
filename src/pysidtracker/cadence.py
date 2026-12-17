@@ -15,11 +15,11 @@ from typing import Optional, Tuple, Union
 from vagrant_moses import memmap as mm
 from vagrant_moses.sidorder import REGS
 from vagrant_moses.c64 import dispatch_vector
+from pypsid import RSID_MAGIC
 
 from . import registers as reg
 from .emu import access_cycle, live_ram, wire_mpu
 from .errors import EmulatorUnavailable, SidParseError
-from .header import RSID_MAGIC
 from .image import SidImage
 from .poweron import psid_init_bank
 

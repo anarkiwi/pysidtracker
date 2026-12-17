@@ -29,12 +29,12 @@ from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from vagrant_moses import memmap as mm
+from pypsid import SidHeader
 
 from .emu import live_ram, observe_data_access, run_to_rts, sync_ram, wire_mpu
 from .errors import SidParseError
 from .poweron import psid_init_bank
 from .registers import sid_model_for_flags
-from .header import SidHeader
 from .image import SidImage
 
 JMP_ABS = 0x4C

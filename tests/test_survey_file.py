@@ -13,7 +13,7 @@ import zstandard
 from vagrant_moses import memmap as mm
 from pysidtracker import formats, oracle, registers, survey
 from pysidtracker.errors import SidFormatError
-from pysidtracker.header import write_psid
+from pypsid import write_psid
 from pysidtracker.testing import whole_song
 
 from .helpers import assemble, build_prg, byte_render, handled, trace_csv

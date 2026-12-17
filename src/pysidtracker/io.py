@@ -2,7 +2,7 @@
 
 :class:`ByteCursor` is the shared offset-aware reader every leaf hand-rolled for
 parsing a fixed layout; :func:`check` and :func:`byte_range` are the guard
-helpers that pair with it (and with the writers in :mod:`pysidtracker.header`).
+helpers that pair with it (and with pypsid's writers).
 """
 
 from __future__ import annotations

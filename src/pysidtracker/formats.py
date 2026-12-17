@@ -36,7 +36,7 @@ from .bytegrammar import ByteGrammar, Stream
 from .cadence import cadence_info
 from .errors import SidFormatError, SidParseError
 from .image import SidImage
-from .header import parse_sid_header
+from .image import sid_header
 from .player import MemPlayer
 from .registers import sid_model_for_flags
 
@@ -173,11 +173,7 @@ class SidFormat:
         ntsc = False
         if binding.sid is not None:
             sid = binding.sid
-            header = (
-                sid.header
-                if isinstance(sid, SidImage)
-                else parse_sid_header(bytes(sid))
-            )
+            header = sid.header if isinstance(sid, SidImage) else sid_header(bytes(sid))
             derived["sid"] = sid
             if header is not None:
                 ntsc = header.is_ntsc

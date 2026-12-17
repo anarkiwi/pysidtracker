@@ -1,6 +1,7 @@
 """The flat PSID/RSID loader against the container's documented fields."""
 
 import pytest
+from pypsid import write_psid
 
 from pysidtracker import (
     SidFormatError,
@@ -11,7 +12,6 @@ from pysidtracker import (
     psid_speed,
     psid_songs,
     speed_cia,
-    write_psid,
 )
 
 BODY = bytes(range(1, 21))
