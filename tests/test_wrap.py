@@ -2,12 +2,13 @@
 
 import pytest
 
+from vagrant_moses import sidorder
 from pysidtracker import emu
 
 from pysidtracker.emu import SidWriteLog, call_play
 from pysidtracker.errors import SidError
 from pysidtracker.image import SidImage
-from pysidtracker.registers import PW_HI_REGS, SID_REG_COUNT
+from pysidtracker.registers import PW_HI_REGS
 from pysidtracker.wrap import (
     Wrap,
     Wrapped,
@@ -36,7 +37,7 @@ bump:  LDA ghost,X
        DEX
        BPL bump
        RTS
-ghost: .byte """ + ",".join(["$00"] * SID_REG_COUNT)
+ghost: .byte """ + ",".join(["$00"] * sidorder.REGS)
 
 SID_PLAYER = """
 entry: INC count
@@ -66,7 +67,7 @@ def tune(name, play=True):
 
 def regs(frame):
     """A distinct register file for ``frame``."""
-    return [(frame * 7 + r) & 0xFF for r in range(SID_REG_COUNT)]
+    return [(frame * 7 + r) & 0xFF for r in range(sidorder.REGS)]
 
 
 def masked(values):
@@ -136,7 +137,7 @@ def test_write_log_and_call_play():
     assert log.call(mem, lab["play"])[-1][3] == 4 and len(log.calls) == 2
     mirrored, exact = SidWriteLog(mpu), SidWriteLog(mpu, mirrors=False)
     assert mirrored.registers[0xD421] == 1 and 0xD421 not in exact.registers
-    assert 0xD400 + SID_REG_COUNT not in mirrored.registers
+    assert 0xD400 + sidorder.REGS not in mirrored.registers
 
 
 @pytest.mark.strain_exempt(reason="pins each engine's cycle count and read observer")

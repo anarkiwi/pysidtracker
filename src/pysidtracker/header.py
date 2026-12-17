@@ -215,10 +215,6 @@ def encode_song_lengths(lengths) -> bytes:
     return bytes(out)
 
 
-# Back-compat alias for the private name earlier callers imported.
-_decode_str = decode_cstr
-
-
 @dataclass
 class SidHeader:
     """Decoded SID-container header fields.
@@ -380,7 +376,7 @@ def parse_sid_header(data: bytes) -> SidHeader:
     meta = decode_v5_metadata(data[_NAME_POS : _NAME_POS + _META_LEN])
     if version < 5 or meta is None:
         meta = tuple(
-            _decode_str(data[pos : pos + _STR_LEN])
+            decode_cstr(data[pos : pos + _STR_LEN])
             for pos in (_NAME_POS, _AUTHOR_POS, _RELEASED_POS)
         )
     name, author, released = meta

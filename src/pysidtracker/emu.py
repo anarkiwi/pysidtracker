@@ -16,9 +16,10 @@ import numpy as np
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import Bus
 from vagrant_moses.cpu import access_cycle, flat_mpu, run_to_rts
+from vagrant_moses.sidorder import REGS
 
 from .errors import EmulatorUnavailable, SidError
-from .registers import SID_REG_COUNT, is_sid_reg
+from .registers import is_sid_reg
 
 # osc3/env3 depend only on voice 3 and its sync/ring source, voice 2.
 _CHIP_INPUTS = range(0x07, 0x15)
@@ -399,7 +400,7 @@ class SidWriteLog:
     def __init__(
         self, mpu, mirrors: bool = True, detail: bool = True, cycles: bool = False
     ):
-        top = mm.SID_BASE + (0x400 if mirrors else SID_REG_COUNT)
+        top = mm.SID_BASE + (0x400 if mirrors else REGS)
         self.registers = {
             addr: (addr - mm.SID_BASE) & 0x1F
             for addr in range(mm.SID_BASE, top)

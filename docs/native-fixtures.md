@@ -36,7 +36,7 @@ fetch-don't-commit contract the HVSC `.sid` and C64 ROM fixtures use.
   `SHA256SUMS.txt`. Cached pages/files are reused unless `force`; a missing file
   is reported and skipped, not fatal. Returns one `SumEntry` per file.
 - `index_media(entries, wanted, cache_dir)` — walk those downloads through any
-  zip/gzip, d64/d71/d81, t64 and p00 nesting (`iter_prgs`) and pin each file whose
+  zip/gzip, d64/d71/d81, t64 and p00 nesting (`vagrant_moses.media.iter_prgs`) and pin each file whose
   SHA-256 is in `wanted` under `media/`, indexed with its download's URL, so a
   manifest can name an editor file that ships on a release disk.
   `fixtures fetch` does this for every manifest hash the downloads lack.

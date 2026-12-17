@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import zstandard
 
+from vagrant_moses import memmap as mm
 from pysidtracker import formats, oracle, registers, survey
 from pysidtracker.errors import SidFormatError
 from pysidtracker.header import write_psid
@@ -32,7 +33,7 @@ loop: sta $d400,x
     bpl loop
     rts
 """
-CPF = registers.PAL_CYCLES_PER_FRAME
+CPF = mm.PAL.cycles_per_frame
 NFRAMES = 40
 
 
@@ -116,7 +117,7 @@ def test_compare_file_cached_sidtrace(prg, tmp_path, monkeypatch):
     (survey.oracle_cache(work) / f"{md5}_1.csv.zst").write_bytes(_video_trace(NFRAMES))
     row = survey.compare_file(prg, render_exact, frames=whole_song(NFRAMES), work=work)
     assert (row["oracle"], row["verdict"]) == ("sidtrace", "exact")
-    assert row["seconds"] == pytest.approx(NFRAMES * CPF / registers.PAL_CLOCK_HZ)
+    assert row["seconds"] == pytest.approx(NFRAMES * CPF / mm.PAL.clock_hz)
     assert (work / "sid" / f"{md5}.sid").read_bytes() == survey.as_sid(prg)
 
 

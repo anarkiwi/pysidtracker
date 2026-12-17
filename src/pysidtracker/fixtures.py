@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import List, NamedTuple, Optional
 
 from tqdm import tqdm
+from vagrant_moses.media import iter_prgs
 
-from .d64 import iter_prgs
 from .testing import TuneFetchError, _atomic_write, _fetch, default_cache
 
 DEFAULT_CSDB = "https://csdb.dk"
@@ -171,7 +171,7 @@ def index_media(entries, wanted, cache_dir) -> List[SumEntry]:
     """Pin the files inside downloaded release media whose SHA-256 is ``wanted``.
 
     Each ``entries`` download (:func:`fetch_csdb`) is walked through any nesting of
-    zip/gzip, d64/d71/d81, t64 and p00 (:func:`~pysidtracker.d64.iter_prgs`, an
+    zip/gzip, d64/d71/d81, t64 and p00 (:func:`vagrant_moses.media.iter_prgs`, an
     unreadable member skipped); a wanted file is written to
     ``media/<release>/<download>/<member path>`` and indexed under its download's
     URL, so a manifest can pin an editor file that ships on a release disk.

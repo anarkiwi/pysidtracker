@@ -7,15 +7,15 @@ import hashlib
 import pytest
 import zstandard
 
+from vagrant_moses import memmap as mm
 from pysidtracker import cadence_check as cc
-from pysidtracker import registers as reg
 from pysidtracker import oracle, survey
 from pysidtracker.oracle import SidtraceRow, SidtraceUnavailable
 
 from .helpers import event, handled, trace_csv
 from .test_cadence import latch, psid
 
-PAL = reg.PAL_CYCLES_PER_FRAME
+PAL = mm.PAL.cycles_per_frame
 
 
 def _rows(raises, source="video_irq", delay=100):

@@ -29,6 +29,7 @@ from typing import (
 )
 
 import numpy as np
+from vagrant_moses.memmap import NTSC, PAL
 
 from .base import BaseSidParser
 from .bytegrammar import ByteGrammar, Stream
@@ -37,7 +38,7 @@ from .errors import SidFormatError, SidParseError
 from .image import SidImage
 from .header import parse_sid_header
 from .player import MemPlayer
-from .registers import NTSC_CLOCK_HZ, PAL_CLOCK_HZ, sid_model_for_flags
+from .registers import sid_model_for_flags
 
 if TYPE_CHECKING:  # playspec imports this module through testing
     from .playspec.player import Binder, SpecPlayer
@@ -187,7 +188,7 @@ class SidFormat:
                 )
         kwargs = {**derived, **kwargs}
         if notes is True:
-            notes = NTSC_CLOCK_HZ if kwargs.get("ntsc", ntsc) else PAL_CLOCK_HZ
+            notes = (NTSC if kwargs.get("ntsc", ntsc) else PAL).clock_hz
         return SpecPlayer(
             binding.spec,
             binding.image,

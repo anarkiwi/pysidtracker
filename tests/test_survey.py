@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 import zstandard
 
-from pysidtracker import oracle, registers, survey
+from vagrant_moses import memmap as mm
+from pysidtracker import oracle, survey
 from pysidtracker.errors import SidFormatError
 from pysidtracker.oracle import SIDTRACE_COLUMNS, SidtraceRow, SidtraceUnavailable
 
@@ -26,9 +27,9 @@ EE 20 D0 end\r
 4C ?? 10 END\r
 Empty_Player\r
 """
-CPF = registers.PAL_CYCLES_PER_FRAME
+CPF = mm.PAL.cycles_per_frame
 NFRAMES = 30
-SECONDS = NFRAMES * CPF / registers.PAL_CLOCK_HZ + 1e-6
+SECONDS = NFRAMES * CPF / mm.PAL.clock_hz + 1e-6
 GT_CODE = b"\xbd\x12\x34\xd0\x00\x00\xc9\xff"
 
 

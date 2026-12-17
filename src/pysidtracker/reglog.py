@@ -30,10 +30,10 @@ from typing import (
 )
 
 from vagrant_moses.memmap import PAL
+from vagrant_moses.sidorder import REGS
 
 from .errors import SidParseError
 from .player import play_frames
-from .registers import SID_REG_COUNT
 
 # Cycles between consecutive writes within one frame, approximating the store
 # instructions of the 6502 playroutine.
@@ -119,7 +119,7 @@ def frame_writes(
     write_spacing: int = DEFAULT_WRITE_SPACING,
     start_frame: int = 0,
     sid_reg_base: int = 0xD400,
-    reg_count: int = SID_REG_COUNT,
+    reg_count: int = REGS,
 ) -> Iterator[RegWrite]:
     """Frame a per-frame ``(reg, val)`` write stream into :class:`RegWrite`.
 
@@ -168,9 +168,9 @@ def register_writes_from_player(
     :meth:`~pysidtracker.player.MemPlayer.iter_frames`); a caller producing a
     finite artifact passes an explicit bound. Raises
     :class:`~pysidtracker.errors.SidParseError` if
-    ``write_spacing * SID_REG_COUNT >= cycles_per_frame``.
+    ``write_spacing * REGS >= cycles_per_frame``.
     """
-    if write_spacing * SID_REG_COUNT >= cycles_per_frame:
+    if write_spacing * REGS >= cycles_per_frame:
         raise SidParseError("write_spacing too large for one frame")
     for offset, val in enumerate(player.regs):
         yield RegWrite(offset * write_spacing, offset, val)

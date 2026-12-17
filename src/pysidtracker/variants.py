@@ -29,6 +29,8 @@ from typing import (
 from cloudchaymber.isa import MODE_LEN
 from dejennings import decode, insn_text
 from dejennings.decode import as_image
+from vagrant_moses import regnames
+from vagrant_moses.memmap import IO_BASE, IO_LAST
 
 from .census import write_csv
 from .formats import find_format
@@ -52,27 +54,14 @@ _VECTOR_NAMES = {
     0xFFFF: "IRQ",
 }
 
-_IO_PAGE_LO = 0xD000
-_IO_PAGE_HI = 0xDFFF
-
 
 def _io_name(addr: int) -> str:
-    """The symbolic name of an I/O-page register (the $20 mirrors fold together)."""
-    addr &= 0xFFFF
-    if 0xD400 <= addr <= 0xD7FF:
-        reg_off = (addr - 0xD400) % 0x20
-        if reg_off < 0x19:
-            voice, inner = divmod(reg_off, 7)
-            name = ("FREQ_LO", "FREQ_HI", "PW_LO", "PW_HI", "CTRL", "AD", "SR")[inner]
-            return f"S{voice}_{name}"
-        return f"SD{addr:04X}"
-    if 0xDC00 <= addr <= 0xDC0F:
-        return f"CIA1_{addr & 0x0F:02X}"
-    if 0xDD00 <= addr <= 0xDD0F:
-        return f"CIA2_{addr & 0x0F:02X}"
-    if 0xD000 <= addr <= 0xD0FF:
-        return f"VIC_{addr - 0xD000:02X}"
-    return f"IO_{addr:04X}"
+    """The name of an I/O register (``vagrant_moses.regnames``, mirrors folded; a voice
+    register with its voice), else ``IO_xxxx``."""
+    reg = regnames.lookup(addr & 0xFFFF)
+    if reg is None:
+        return f"IO_{addr & 0xFFFF:04X}"
+    return reg.name if reg.index is None else f"{reg.name}{reg.index}"
 
 
 def _op_class(
@@ -98,7 +87,7 @@ def _op_class(
         if data_ids is None:
             return "data"
         return f"data:{data_ids.setdefault(addr, len(data_ids))}"
-    if _IO_PAGE_LO <= addr <= _IO_PAGE_HI:
+    if IO_BASE <= addr <= IO_LAST:
         return "io:" + _io_name(addr)
     if addr in _VECTOR_NAMES:
         return "vec:" + _VECTOR_NAMES[addr]

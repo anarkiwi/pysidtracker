@@ -4,8 +4,9 @@ import gzip
 
 import pytest
 
-from pysidtracker import iter_prgs, maincli, read_d64, testing
-from pysidtracker.d64 import MediaError
+from vagrant_moses.media import MediaError, iter_prgs
+
+from pysidtracker import maincli, read_d64, testing
 from pysidtracker.testing import fetch_disk, fetch_prgs
 
 from .helpers import build_disk, build_t64, zip_bytes

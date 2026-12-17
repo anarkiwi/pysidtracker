@@ -23,6 +23,7 @@ from cloudchaymber.flow.graph import LEN
 from dejennings import insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
+from vagrant_moses import sidorder
 
 from . import registers as reg
 from .gridcmp import REG_NAMES
@@ -32,7 +33,7 @@ from .variants import _decode, _digest
 from .whydiff import player_roots, sid_cell
 
 _SID = mm.SID_BASE
-_NREG = reg.SID_REG_COUNT
+_NREG = sidorder.REGS
 _CF_MNEMONICS = frozenset(
     "BPL BMI BVC BVS BCC BCS BNE BEQ JSR JMP RTS RTI BRK JAM".split()
 )

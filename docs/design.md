@@ -171,12 +171,10 @@ validation, consolidated here.
 
 ### Hardware constants (`registers`)
 
-`registers` gains documented C64 timing/layout facts: `PAL_CYCLES_PER_FRAME`
-(19656), `NTSC_CYCLES_PER_FRAME` (17095), `PAL_CLOCK_HZ` (985248),
-`NTSC_CLOCK_HZ` (1022727), `PW_HI_REGS` (`(0x03, 0x0A, 0x11)` — the
-pulse-width-high register offsets, masked to 4 bits in a register grid),
-`SID_VOICE_OFFSET` (`(0, 7, 14)`) and `SID_REG_COUNT` (25, the `$D400..$D418`
-file). `SID_BASE` (`0xD400`) is unchanged.
+`registers` holds SID layout facts: `PW_HI_REGS` (`(0x03, 0x0A, 0x11)` — the
+pulse-width-high register offsets, masked to 4 bits in a register grid) and
+`SID_VOICE_OFFSET` (`(0, 7, 14)`). Clocks, frame lengths, `SID_BASE` and the register
+count (`sidorder.REGS`) are vagrant-moses' `memmap` and `sidorder`, imported from there.
 `SidHeader.replace(**fields)` is a copy with `fields` changed and the others
 kept; `to_bytes()` serialises it.
 
@@ -305,8 +303,8 @@ guaranteed constant.
    flagged now.
 
 `Cadence` (frozen dataclass): `cycles_per_call`, `source` (`TriggerSource`
-enum: `PAL_VIDEO` / `NTSC_VIDEO` / `CIA_TIMER`), `clock_hz` (`PAL_CLOCK_HZ` /
-`NTSC_CLOCK_HZ`), `latch` (the CIA latch when CIA-driven, else `None`),
+enum: `PAL_VIDEO` / `NTSC_VIDEO` / `CIA_TIMER`), `clock_hz` (`vagrant_moses.memmap`
+`PAL.clock_hz` / `NTSC.clock_hz`), `latch` (the CIA latch when CIA-driven, else `None`),
 `dynamic`.
 
 **CIA period (the +1).** A CIA timer in continuous (reload) mode is loaded with

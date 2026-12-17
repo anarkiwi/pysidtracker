@@ -47,6 +47,7 @@ from typing import (
 
 from vagrant_moses import memmap as mm
 from vagrant_moses.memmap import PALNTS as PAL_FLAG
+from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
 from .cadence import cadence_from_latch, playroutine_cadence
@@ -268,7 +269,7 @@ def register_grid(
                     if i in reg.PW_HI_REGS
                     else subject[mm.SID_BASE + i]
                 )
-                for i in range(reg.SID_REG_COUNT)
+                for i in range(REGS)
             ]
         )
     return rows

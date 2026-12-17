@@ -8,7 +8,7 @@ API.
 """
 
 from . import mos6502, notefreq, registers
-from .d64 import D64File, iter_prgs, read_d64
+from .d64 import D64File, read_d64
 from .audio import (
     default_device,
     frames_to_seconds,
@@ -220,12 +220,7 @@ from .provenance import (
 )
 from .irqhost import InterruptHost, InterruptPlayer, TunePlayer, host_cadence
 from .registers import (
-    NTSC_CLOCK_HZ,
-    NTSC_CYCLES_PER_FRAME,
-    PAL_CLOCK_HZ,
-    PAL_CYCLES_PER_FRAME,
     PW_HI_REGS,
-    SID_REG_COUNT,
     SID_VOICE_OFFSET,
     SID_VOICES,
     RegisterStore,
@@ -353,7 +348,6 @@ __all__ = [
     "read_sums",
     "write_manifest",
     "D64File",
-    "iter_prgs",
     "DEFAULT_MIRROR",
     "DEFAULT_ROMS",
     "DEFAULT_ROM_MIRROR",
@@ -370,13 +364,9 @@ __all__ = [
     "MEM_SIZE",
     "Match",
     "MemPlayer",
-    "NTSC_CLOCK_HZ",
-    "NTSC_CYCLES_PER_FRAME",
     "NTSC_FREQ_HI",
     "NTSC_FREQ_LO",
     "NoteFreqTable",
-    "PAL_CLOCK_HZ",
-    "PAL_CYCLES_PER_FRAME",
     "PAL_FREQ_HI",
     "PAL_FREQ_LO",
     "PSID_DRIVER_CLEARED",
@@ -393,7 +383,6 @@ __all__ = [
     "Rom",
     "RomFetchError",
     "SIDTRACE_IMAGE",
-    "SID_REG_COUNT",
     "SID_VOICES",
     "SID_VOICE_OFFSET",
     "SidError",

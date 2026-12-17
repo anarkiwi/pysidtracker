@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from vagrant_moses import memmap as mm
 from pysidtracker import oracle
 from pysidtracker import pathdiff as pd
 from pysidtracker import survey
@@ -17,7 +18,6 @@ from pysidtracker.oracle import (
     ShortTrace,
     register_grid,
 )
-from pysidtracker.registers import PAL_CYCLES_PER_FRAME
 from pysidtracker.paths import PySubject
 from pysidtracker.testing import whole_song
 
@@ -445,7 +445,7 @@ def test_branch_bug_keys_on_the_first_parting(corpus, tmp_path):
     assert json.loads((pair / "meta.json").read_text())["format"] == pd.FORMAT
 
 
-HALF = 2 * PAL_CYCLES_PER_FRAME
+HALF = 2 * mm.PAL.cycles_per_frame
 
 
 def _half_speed(tmp_path):

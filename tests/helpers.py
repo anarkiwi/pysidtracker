@@ -10,9 +10,9 @@ from jennings.assembler import Assembler
 from jennings.devices.mpu6502 import MPU
 from vagrant_moses.media import GEOMETRIES
 
+from vagrant_moses import memmap as mm
 from pysidtracker.image import SidImage
 from pysidtracker.oracle import SidtraceRow
-from pysidtracker.registers import PAL_CLOCK_HZ
 
 DATA_OFFSET = 0x7C
 #: The load address of the synthetic test tunes.
@@ -207,7 +207,7 @@ def paced_trace(seconds, cycles_per_call, *, init=1000, source="cia_irq"):
     """The sidtrace rows of ``seconds`` of a PAL tune called every
     ``cycles_per_call`` cycles from ``init``; call ``k`` writes ``k & 0xFF`` to reg 0.
     """
-    calls = range(init, int(seconds * PAL_CLOCK_HZ), cycles_per_call)
+    calls = range(init, int(seconds * mm.PAL.clock_hz), cycles_per_call)
     return [
         row
         for k, at in enumerate(calls)

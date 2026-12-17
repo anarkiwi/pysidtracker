@@ -1,8 +1,8 @@
 """The generic ``pysidtracker`` command-line tool.
 
 Discovers every installed SID format (:mod:`pysidtracker.formats`) and offers
-the shared ``info`` / ``reglog`` / ``wav`` / ``disasm`` / ``grammar`` / ``equiv``
-commands -- plus any
+the shared ``info`` / ``reglog`` / ``wav`` / ``disasm`` / ``dis`` / ``grammar`` /
+``equiv`` commands -- plus any
 format-specific subcommands each format contributes -- so a dependent package
 registers a :class:`~pysidtracker.formats.SidFormat` instead of shipping its
 own CLI.
@@ -26,6 +26,7 @@ from .cadence import playroutine_cadence
 from .census import add_census_arguments
 from .cli import add_grammar_command, hex_addr, print_info, run_cli
 from .d64 import add_media_commands
+from .dis_cli import main as dis_main
 from .disasm import disassemble, entry_labels, image_after_init
 from .editorio import editor_io
 from .errors import SidError, SidParseError
@@ -137,6 +138,12 @@ def _disasm(args) -> None:
     _print_listing(disassemble(image, args.start, args.end, labels=entry_labels(image)))
 
 
+def _dis(args) -> None:
+    code = dis_main(args.rest)
+    if code:
+        sys.exit(code)
+
+
 def _editor_io(args) -> None:
     image = SidImage.from_bytes(read_bytes(args.song))
     for name, address, rows in editor_io(image):
@@ -215,6 +222,16 @@ def build_parser(formats: Sequence[SidFormat]) -> argparse.ArgumentParser:
         help="the subtune number passed to init (with --after-init)",
     )
     disasm.set_defaults(func=lambda args: _disasm(args))
+
+    dis = subparsers.add_parser(
+        "dis",
+        add_help=False,
+        help="dejennings (dis, xref, find, info, hex, trace) with .sid input",
+    )
+    dis.add_argument(
+        "rest", nargs=argparse.REMAINDER, help="a dejennings command and its arguments"
+    )
+    dis.set_defaults(func=_dis)
 
     eio = subparsers.add_parser(
         "editor-io", help="list KERNAL LOAD/SAVE/OPEN call sites and their setup"

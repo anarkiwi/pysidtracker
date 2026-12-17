@@ -117,10 +117,9 @@ API.
 - `kernalhost` — `KernalHost` runs a whole C64 program with the real KERNAL
   file/keyboard calls serviced on a host directory, and `sys_addr` reads a BASIC
   `SYS` stub (vagrant-moses' `kernal`, raising `KernalHostError`).
-- `d64` — release media through vagrant-moses' readers: `read_d64`, and
-  `iter_prgs` over nested zip/gzip, d64 (35/40/42 tracks, error block), d71, d81,
-  t64 and p00; `pysidtracker media extract SRC... -o DIR` writes every PRG with a
-  `sha256 size $load path` index line.
+- `d64` — release media through vagrant-moses' readers (`vagrant_moses.media`):
+  `read_d64`; `pysidtracker media extract SRC... -o DIR` writes every PRG of nested
+  zip/gzip, d64, d71, d81, t64 and p00 with a `sha256 size $load path` index line.
 - `fixtures` — CSDB (csdb.dk) native-format editor files (GoatTracker/DMCSID/JCH)
   are copyright works and never committed: `fetch_csdb` scrapes release pages and
   downloads every file into a gitignored, resume-safe cache indexed by SHA-256 in
@@ -140,8 +139,10 @@ API.
   of the parsers), `parse_prg`, and `encode_cstr` / `decode_cstr`.
 - `SidImage` absolute-address accessors — `byte_at` / `word_at` / `contains` /
   `poke`, relocation-safe and bounds-checked.
-- `mos6502` — shared 6502 primitives: `OP_LEN`, opcode-class sets,
-  `SidWriteCapturingMemory`.
+- `mos6502` — the static walkers format readers find player entry points with
+  (`follow_jmp`, `walk_calls`, `track_x`, `called_x_values`) on cloudchaymber's opcodes,
+  and `SidWriteCapturingMemory`. Opcode tables, classes and lengths are
+  `cloudchaymber.isa` and `cloudchaymber.flow.graph.LEN`.
 - `MemPlayer` — per-frame register-diff player scaffold; subclasses implement
   `_init` / `_frame`; `MASK_PW_HI = True` nibble-masks the pulse-width-high
   registers in `snapshot` (as `EmuPlayer` does) to match the oracle grid.
@@ -150,13 +151,20 @@ API.
   `locate_note_freq` (find hi/lo tables from paired absolute-indexed reads).
 - `make_package_errors` — per-package error hierarchy factory whose `*ParseError`
   / `*FormatError` subclass the base ones, so base `except` clauses catch them.
-- `disasm` — disassemble any range of a `.sid`/`.prg` image (dejennings'
-  instruction text, so the NMOS illegal opcodes render as real mnemonics), with the header's
+- `disasm` — disassemble any range of a `.sid`/`.prg` image (dejennings' linear sweep
+  and instruction text, so the NMOS illegal opcodes render as real mnemonics), with the header's
   init/play entries labelled (`entry_labels`) and `image_after_init` the image
   state after the tune's init ran; backs the `pysidtracker disasm` command and
   replaces the per-repo disassembler scripts.
+- `dis_cli` — PSID/RSID files for dejennings: `sid_image(data)` is the dejennings `Image`
+  with the header's init, play and `JMP`-slot entries, and `pysidtracker dis COMMAND TUNE.sid
+  ...` runs any dejennings command (`dis`, `xref`, `find`, `info`, `hex`, `trace`) on it.
+  `tools/hvsc_roundtrip.py` round-trips an HVSC sample ([docs/hvsc-roundtrip.md](docs/hvsc-roundtrip.md)).
+- `psid` — a PSID under sidplayfp's driver as jennings' proofs and vagrant-moses' lift host
+  see it: play's state and machine, entry registers, boot RAM and driver tail
+  ([docs/psid.md](docs/psid.md)).
 - `formats` / `maincli` — the one `pysidtracker` CLI (`info` / `reglog` / `wav`
-  / `disasm`) that discovers installed formats through the `pysidtracker.formats`
+  / `disasm` / `dis`) that discovers installed formats through the `pysidtracker.formats`
   entry-point group and runs against each format's parser + player, plus any
   subcommands it contributes (a name several formats contribute, such as
   `export`, runs the command of the format recognising the tune). A format package registers a `SidFormat` instead

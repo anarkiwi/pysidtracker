@@ -15,6 +15,7 @@ import numpy as np
 from dejennings import insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
+from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
 from .emu import (
@@ -310,13 +311,11 @@ class _PlaycallTracer:
         self._mem = mem
         self._mpu = mpu
         self._captures: List[Tuple[int, int, int, int]] = []
-        mem.subscribe_to_write(
-            range(mm.SID_BASE, mm.SID_BASE + reg.SID_REG_COUNT), self._on_write
-        )
+        mem.subscribe_to_write(range(mm.SID_BASE, mm.SID_BASE + REGS), self._on_write)
 
     def _on_write(self, addr: int, value: int) -> None:
         offset = (addr - mm.SID_BASE) % mm.SID_STRIDE
-        if 0 <= offset < reg.SID_REG_COUNT:
+        if 0 <= offset < REGS:
             self._captures.append(
                 (self._mpu.pc, offset, value & 0xFF, self._mpu.processorCycles)
             )

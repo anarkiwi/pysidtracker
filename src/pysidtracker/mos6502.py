@@ -1,113 +1,34 @@
-"""Shared MOS 6502 primitives the ``py*`` players and readers reinvented.
-
-Opcode-class sets and a SID write-capturing flat memory: the small pieces every
-faithful 6502 transcription in the family needs, in one place. The ALU (``adc``, ``sbc``)
-is :mod:`cloudchaymber.alu`'s, ``s8`` :mod:`cloudchaymber.isa`'s and instruction
-lengths ``cloudchaymber.flow.graph.LEN``.
+"""Static walkers the ``py*`` format readers find player entry points with, and a SID
+write-capturing flat memory. Opcodes, their classes and lengths are cloudchaymber's
+(:mod:`cloudchaymber.isa`, ``cloudchaymber.flow.graph``).
 """
 
 from __future__ import annotations
 
 from typing import Collection, List, Optional, Set, Tuple
 
-from cloudchaymber.flow.graph import LEN
-from cloudchaymber.isa import OPCODES
+from cloudchaymber.flow.graph import LEN, STOPS
+from cloudchaymber.flow.semantics import opcode
 from vagrant_moses.memmap import SID_BASE
-
-from .registers import SID_REG_COUNT
+from vagrant_moses.sidorder import REGS
 
 MEM_SIZE = 0x10000
 
-# Conditional-branch opcodes (2-byte, PC-relative).
-BRANCH_OPS = frozenset(op for op in range(256) if OPCODES[op][1] == "rel")
+OP_JSR = opcode("JSR", "abs")
+OP_JMP = opcode("JMP", "abs")
+OP_LDX_IMM = opcode("LDX", "imm")
+OP_INX = opcode("INX", "impl")
 
-# Side-effect-free opcodes (immediate loads, register transfers, in-register
-# arithmetic/shift, compares, flag ops) -- none touch memory or divert control.
-INERT_OPS = frozenset(
-    (
-        0xA9,
-        0xA2,
-        0xA0,
-        0xAD,
-        0xAE,
-        0xAC,
-        0xA5,
-        0xA6,
-        0xA4,
-        0xBD,
-        0xB9,
-        0xBC,
-        0xBE,
-        0xB5,
-        0xB4,
-        0xB6,
-        0xAA,
-        0xA8,
-        0x8A,
-        0x98,
-        0xE8,
-        0xC8,
-        0xCA,
-        0x88,
-        0x4A,
-        0x0A,
-        0x6A,
-        0x2A,
-        0x18,
-        0x38,
-        0xEA,
-        0xC9,
-        0xE0,
-        0xC0,
-        0x29,
-        0x09,
-        0x49,
-        0x69,
-        0xE9,
-    )
-)
-
-# Absolute (3-byte) stores and read-modify-write opcodes.
-ABS_STORE_OPS = frozenset(
-    (0x8D, 0x8E, 0x8C, 0xCE, 0xDE, 0xEE, 0xFE, 0x0E, 0x4E, 0x2E, 0x6E)
-)
-
-# Mnemonics that write memory (stores and read-modify-writes).
-WRITE_MNEMONICS = frozenset("STA STX STY INC DEC ASL LSR ROL ROR".split())
-
-# Zero-page (2-byte) stores and read-modify-write opcodes.
-ZP_STORE_OPS = frozenset(
-    op
-    for op in range(256)
-    if OPCODES[op][0] in WRITE_MNEMONICS and OPCODES[op][1] in ("zp", "zpx", "zpy")
-)
-
-
-def is_branch(opcode: int) -> bool:
-    """True if ``opcode`` is a conditional branch."""
-    return opcode in BRANCH_OPS
-
-
-def is_inert(opcode: int) -> bool:
-    """True if ``opcode`` has no memory/control side effects."""
-    return opcode in INERT_OPS
-
-
-def is_abs_store(opcode: int) -> bool:
-    """True if ``opcode`` is an absolute store / read-modify-write."""
-    return opcode in ABS_STORE_OPS
-
-
-def is_zp_store(opcode: int) -> bool:
-    """True if ``opcode`` is a zero-page store / read-modify-write."""
-    return opcode in ZP_STORE_OPS
+#: Opcodes after which control does not fall through and that :func:`walk_calls` does not
+#: follow: BRK, RTI, RTS, JMP (ind) and the JAMs.
+RETURN_OPS = STOPS - {OP_JMP}
 
 
 class SidWriteCapturingMemory:
     """A flat 64 KiB 6502 memory that records writes into the SID register band.
 
     Seeded with ``image`` at ``load``. Reads and writes wrap to 16 bits; a write
-    whose address falls in ``$D400..$D400+SID_REG_COUNT`` is captured as a
+    whose address falls in ``$D400..$D400+REGS`` is captured as a
     ``(reg, val)`` pair (``reg = addr - SID_BASE``) for the frame's reglog.
     """
 
@@ -129,7 +50,7 @@ class SidWriteCapturingMemory:
         val &= 0xFF
         self.mem[addr] = val
         reg = addr - SID_BASE
-        if 0 <= reg < SID_REG_COUNT:
+        if 0 <= reg < REGS:
             self._writes.append((reg, val))
 
     def take(self) -> List[Tuple[int, int]]:
@@ -137,15 +58,6 @@ class SidWriteCapturingMemory:
         out = self._writes
         self._writes = []
         return out
-
-
-OP_JSR = 0x20
-OP_JMP = 0x4C
-OP_LDX_IMM = 0xA2
-OP_INX = 0xE8
-
-# BRK, RTI, RTS, JMP (ind): control does not fall through to the next instruction.
-RETURN_OPS = frozenset((0x00, 0x40, 0x60, 0x6C))
 
 
 def peek_word(image, addr: int) -> int:
@@ -171,7 +83,7 @@ def walk_calls(
     """The first of ``targets`` that the code at ``addr`` reaches, depth first.
 
     Follows ``JMP abs`` and descends into ``JSR abs`` targets, falling through
-    otherwise, until a return opcode (:data:`RETURN_OPS`) or a revisit.
+    otherwise, until a stop (:data:`RETURN_OPS`) or a revisit.
     """
     seen = set() if seen is None else seen
     while addr not in seen:

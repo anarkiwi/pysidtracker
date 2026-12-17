@@ -13,15 +13,11 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Sequence, Set
 
 import numpy as _np
-from vagrant_moses import memmap as _mm
-from vagrant_moses.memmap import SID_BASE, SID_LAST, SID_STRIDE
-from vagrant_moses.sidorder import REGS as SID_REG_COUNT  # $D400..$D418
+from cloudchaymber.isa import ILLEGAL_OPCODES, OPCODES
+from vagrant_moses.memmap import NTSC, PAL, SID_BASE, SID_LAST, SID_STRIDE
+from vagrant_moses.sidorder import REGS
 
 from .image import SidImage
-
-PAL_CLOCK_HZ, NTSC_CLOCK_HZ = _mm.PAL.clock_hz, _mm.NTSC.clock_hz
-PAL_CYCLES_PER_FRAME = _mm.PAL.cycles_per_frame
-NTSC_CYCLES_PER_FRAME = _mm.NTSC.cycles_per_frame
 
 # --- SID (MOS 6581/8580) ----------------------------------------------------
 # The SID decodes in the vagrant_moses.memmap SID window, mirrored every $20.
@@ -65,9 +61,7 @@ def cycles_per_frame_for_flags(flags: int) -> int:
     and both default to PAL (the HVSC-dominant clock). A player's frame cadence
     follows the tune's clock, so an oracle grid must be framed at this rate.
     """
-    return (
-        NTSC_CYCLES_PER_FRAME if ((flags >> 2) & 0b11) == 0b10 else PAL_CYCLES_PER_FRAME
-    )
+    return (NTSC if ((flags >> 2) & 0b11) == 0b10 else PAL).cycles_per_frame
 
 
 def sid_model_for_flags(flags: int) -> str:
@@ -79,20 +73,14 @@ def sid_model_for_flags(flags: int) -> str:
     return "8580" if ((flags >> 4) & 0b11) == 0b10 else "6581"
 
 
-# Absolute-store opcodes and their addressing mode (for the scanner).
-STA_ABS = 0x8D
-STX_ABS = 0x8E
-STY_ABS = 0x8C
-STA_ABSX = 0x9D
-STA_ABSY = 0x99
-STORE_ABS_OPCODES = (STA_ABS, STX_ABS, STY_ABS, STA_ABSX, STA_ABSY)
-
-_STORE_MNEMONIC = {
-    STA_ABS: "STA",
-    STX_ABS: "STX",
-    STY_ABS: "STY",
-    STA_ABSX: "STA",
-    STA_ABSY: "STA",
+#: ``{opcode: mnemonic}`` of the documented absolute and absolute-indexed stores the
+#: scanner finds (``STA``/``STX``/``STY`` abs, ``STA`` abs,X and abs,Y).
+STORE_ABS_OPCODES = {
+    op: mn
+    for op, (mn, mode) in OPCODES.items()
+    if op not in ILLEGAL_OPCODES
+    and mn in ("STA", "STX", "STY")
+    and mode in ("abs", "absx", "absy")
 }
 
 
@@ -103,9 +91,7 @@ def sid_register(addr: int) -> int:
 
 def is_sid_reg(addr: int) -> bool:
     """True if ``addr`` is a SID register (including the $20 mirror band)."""
-    return (
-        SID_BASE <= addr <= SID_LAST and (addr - SID_BASE) % SID_STRIDE < SID_REG_COUNT
-    )
+    return SID_BASE <= addr <= SID_LAST and (addr - SID_BASE) % SID_STRIDE < REGS
 
 
 def is_sid_control(addr: int) -> bool:
@@ -156,10 +142,10 @@ def find_register_stores(image: SidImage, addrs: Iterable[int]) -> List[Register
     wanted: Set[int] = set(addrs)
     buf = bytes(image.mem)
     out: List[RegisterStore] = []
-    for opcode in STORE_ABS_OPCODES:
+    for opcode, mnemonic in STORE_ABS_OPCODES.items():
         for site, target in _store_sites(buf, opcode).items():
             if target in wanted:
-                out.append(RegisterStore(site, opcode, target, _STORE_MNEMONIC[opcode]))
+                out.append(RegisterStore(site, opcode, target, mnemonic))
     out.sort(key=lambda s: s.addr)
     return out
 

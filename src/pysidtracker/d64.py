@@ -1,8 +1,8 @@
 """PRG files from C64 release media, read natively by :mod:`vagrant_moses.media`.
 
-:func:`read_d64` lists one disk image's PRGs; :func:`iter_prgs` walks any nesting of
-zip/gzip, d64 (35/40/42 tracks, error block)/d71/d81, t64 and p00. The ``media
-extract`` command writes every PRG of a download tree out with its index line.
+:func:`read_d64` lists one disk image's PRGs (``vagrant_moses.media.iter_prgs`` walks any
+nesting of zip/gzip, d64/d71/d81, t64 and p00). The ``media extract`` command writes every
+PRG of a download tree out with its index line.
 """
 
 from __future__ import annotations
@@ -15,8 +15,6 @@ from vagrant_moses.media import (
     GEOMETRIES,
     GEOMETRY_BY_SIZE,
     TYPE_PRG,
-    MediaError,
-    iter_prgs,
     read_disk,
 )
 
@@ -42,7 +40,7 @@ def read_d64(data: bytes) -> List[D64File]:
     broken or looping sector chain ends that file where a 1541 would.
 
     Raises:
-      MediaError: ``data`` is shorter than the geometry, or has no directory.
+      vagrant_moses.media.MediaError: ``data`` is shorter than the geometry, or has no directory.
     """
     geom = GEOMETRY_BY_SIZE.get(len(data), GEOMETRIES[0])
     return [
@@ -73,8 +71,6 @@ def add_media_commands(parser) -> None:
 
 __all__ = [
     "D64File",
-    "MediaError",
     "add_media_commands",
-    "iter_prgs",
     "read_d64",
 ]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.68.0"
+version = "0.69.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -37,15 +37,15 @@ classifiers = [
 # instruction flow whydiff reads off a traced play call, the P-Code MPU, the reference
 # the native paths are held to and the stepper over a hosted spec's memory, and the 6510
 # templates (isa) whose p-code lift playspec translation validation executes symbolically.
-# dejennings: instruction text, decoding and the recursive descent of disasm, variants,
-# paths and relocate.
+# dejennings: instruction text, decoding, the sweep and the recursive descent of disasm, variants,
+# paths and relocate, and the CLI `pysidtracker dis` runs on a SID file.
 dependencies = [
   "jennings>=0.39.0",
   "cloudchaymber>=0.13.0",
-  "dejennings>=0.1.1",
+  "dejennings>=0.1.2",
   "pydexomizer>=0.1.2",
   "pylibresidfp>=0.1.0",
-  "vagrant-moses[cpu]>=0.33.0",
+  "vagrant-moses[cpu]>=0.33.1",
   "numpy>=1.23",
   "scipy>=1.10",
   "networkx>=3",

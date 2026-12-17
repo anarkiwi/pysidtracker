@@ -2,9 +2,8 @@
 
 import pytest
 
+from vagrant_moses import memmap as mm
 from pysidtracker import (
-    PAL_CLOCK_HZ,
-    PAL_CYCLES_PER_FRAME,
     frames_to_seconds,
     resolve_device,
     seconds_to_frames,
@@ -21,5 +20,5 @@ def test_resolve_device_bad_model():
 
 
 def test_frames_to_seconds_round_trip():
-    seconds = frames_to_seconds(50, PAL_CYCLES_PER_FRAME, PAL_CLOCK_HZ)
-    assert seconds_to_frames(seconds, PAL_CYCLES_PER_FRAME, PAL_CLOCK_HZ) == 50
+    seconds = frames_to_seconds(50, mm.PAL.cycles_per_frame, mm.PAL.clock_hz)
+    assert seconds_to_frames(seconds, mm.PAL.cycles_per_frame, mm.PAL.clock_hz) == 50

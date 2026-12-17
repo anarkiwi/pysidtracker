@@ -11,9 +11,8 @@ import wave
 import numpy as np
 import pytest
 
+from vagrant_moses import memmap as mm
 from pysidtracker import (
-    PAL_CLOCK_HZ,
-    PAL_CYCLES_PER_FRAME,
     default_device,
     render_samples,
     render_wav,
@@ -46,8 +45,8 @@ def _frames():
 def test_render_is_deterministic():
     kwargs = dict(
         model="8580",
-        cycles_per_frame=PAL_CYCLES_PER_FRAME,
-        clock_frequency=PAL_CLOCK_HZ,
+        cycles_per_frame=mm.PAL.cycles_per_frame,
+        clock_frequency=mm.PAL.clock_hz,
     )
     frames = [[(24, 15), (4, 0x21), (1, 0x30)], [(4, 0x20)]] * 3
     assert np.array_equal(
@@ -60,8 +59,8 @@ def test_render_samples_bad_model():
         render_samples(
             _frames(),
             model="bogus",
-            cycles_per_frame=PAL_CYCLES_PER_FRAME,
-            clock_frequency=PAL_CLOCK_HZ,
+            cycles_per_frame=mm.PAL.cycles_per_frame,
+            clock_frequency=mm.PAL.clock_hz,
             device=FakeSID(),
         )
 
@@ -72,8 +71,8 @@ def test_render_wav(tmp_path):
     path = render_wav(
         _frames(),
         dst,
-        cycles_per_frame=PAL_CYCLES_PER_FRAME,
-        clock_frequency=PAL_CLOCK_HZ,
+        cycles_per_frame=mm.PAL.cycles_per_frame,
+        clock_frequency=mm.PAL.clock_hz,
         device=dev,
     )
     assert path == dst
@@ -81,7 +80,7 @@ def test_render_wav(tmp_path):
         assert wav.getnchannels() == 1
         assert wav.getsampwidth() == 2
         assert wav.getframerate() == 22050
-        assert wav.getnframes() == 2 * PAL_CYCLES_PER_FRAME // 1000
+        assert wav.getnframes() == 2 * mm.PAL.cycles_per_frame // 1000
 
 
 def test_default_device_requires_pylibresidfp(monkeypatch):
@@ -89,8 +88,8 @@ def test_default_device_requires_pylibresidfp(monkeypatch):
     with pytest.raises(AudioUnavailable):
         render_samples(
             _frames(),
-            cycles_per_frame=PAL_CYCLES_PER_FRAME,
-            clock_frequency=PAL_CLOCK_HZ,
+            cycles_per_frame=mm.PAL.cycles_per_frame,
+            clock_frequency=mm.PAL.clock_hz,
         )
 
 
@@ -104,8 +103,8 @@ def test_render_with_real_pylibresidfp(tmp_path):
         _frames(),
         tmp_path / "real.wav",
         model="8580",
-        cycles_per_frame=PAL_CYCLES_PER_FRAME,
-        clock_frequency=PAL_CLOCK_HZ,
+        cycles_per_frame=mm.PAL.cycles_per_frame,
+        clock_frequency=mm.PAL.clock_hz,
     )
     with wave.open(str(dst), "rb") as wav:
         assert wav.getnframes() > 0

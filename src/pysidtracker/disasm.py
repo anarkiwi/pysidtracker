@@ -1,8 +1,8 @@
 """Disassemble a ``.sid``/``.prg`` image range (the shared reverse-engineering aid).
 
-On dejennings' instruction text -- the NMOS illegal opcodes as real mnemonics --
-over the image's own 64 KiB memory, with the SID header's init/play entries named
-as labels.
+dejennings' linear sweep and instruction text -- the NMOS illegal opcodes as real
+mnemonics -- over the image's own 64 KiB memory, with the SID header's init/play
+entries named as labels.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from dejennings import insn_text
+from dejennings.linear import sweep
 
 from .detect import resolve_entry_points, run_init
 from .image import MEM_SIZE, SidImage
@@ -39,22 +40,20 @@ def disassemble(
     end: Optional[int] = None,
     labels: Optional[Dict[str, int]] = None,
 ) -> List[Row]:
-    """One ``(address, rawbytes, text)`` row per instruction in ``[start, end)``.
+    """One ``(address, rawbytes, text)`` row per instruction of dejennings' linear sweep
+    of ``[start, end)``, which lists no instruction that would end past ``end``.
 
     ``start``/``end`` default to the image's loaded region. ``labels`` (e.g.
-    :func:`entry_labels`) are shown in an operand in place of the labelled
-    address.
+    :func:`entry_labels`) are shown in an operand in place of the labelled address.
     """
     start = image.load if start is None else start
     end = image.end if end is None else end
     mem = np.frombuffer(image.mem, np.uint8)
     names = {addr: name for name, addr in (labels or {}).items()}
     rows: List[Row] = []
-    pc = start
-    while pc < end:
+    for pc in sweep(mem, start, end):
         length, text = insn_text(mem, pc, names)
         rows.append((pc, bytes(image.mem[pc : pc + length]), text))
-        pc += length
     return rows
 
 

@@ -225,10 +225,6 @@ def run_init(image: SidImage, subtune: int = 0, max_cycles: int = 8_000_000) -> 
 
 # init effects: what one song's init leaves behind (song -> subtune resolution).
 
-# Hardware registers, not song data: excluded from recorded cell traffic.
-_IO_PAGE_LO = 0xD000
-_IO_PAGE_HI = 0xDFFF
-
 # The play/IRQ vectors and timer latches a tune installs (as trace_init reports).
 _JUMP_CELLS = frozenset(
     (
@@ -299,7 +295,7 @@ def _cell_watched(address: int, watch: Optional[Set[int]]) -> bool:
         return address in watch
     if _STACK_LO <= address < _STACK_HI:
         return False
-    return not _IO_PAGE_LO <= address <= _IO_PAGE_HI
+    return not mm.IO_BASE <= address <= mm.IO_LAST
 
 
 def written_word(writes: Dict[int, int], lo: int, hi: int) -> Optional[int]:
