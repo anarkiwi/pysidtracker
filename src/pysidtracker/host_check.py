@@ -12,6 +12,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
+from dejennings import insn_text
 from tqdm import tqdm
 
 from .irqhost import InterruptHost
@@ -123,19 +125,17 @@ def report(results_csv):
 
 def trace(data, start, end, song=0, out=None):
     """Print each instruction the host fetches from cycle ``start`` to ``end``."""
-    from jennings.disassembler import Disassembler
-
-    from .emu import pcode_mpu
-
     out = out or sys.stdout
     host = InterruptHost(data, song)
     machine = host.machine
-    dis = Disassembler(pcode_mpu(machine))
+    window = np.zeros(0x10000, np.uint8)
 
     def traced(*_):
         mpu = machine.mpu
         if start <= machine.t <= end:
-            text = dis.instruction_at(mpu.pc)[1]
+            for k in range(3):
+                window[(mpu.pc + k) & 0xFFFF] = machine[(mpu.pc + k) & 0xFFFF]
+            text = insn_text(window, mpu.pc)[1]
             print(
                 f"{machine.t:>10} {mpu.pc:04X} {text:<16} A={mpu.a:02X} X={mpu.x:02X} "
                 f"Y={mpu.y:02X} SP={mpu.sp:02X} P={mpu.p:02X} "

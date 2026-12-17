@@ -1,8 +1,7 @@
 """SID register semantics, PSID flag helpers and absolute-store scanning.
 
 The C64 memory map (chip windows, vectors, video timing) is
-:mod:`vagrant_moses.memmap`; the few of its names dependent packages import from
-here are re-exported. Several ``py*`` parsers key their relocation-invariant
+:mod:`vagrant_moses.memmap`. Several ``py*`` parsers key their relocation-invariant
 fingerprints on stores to fixed hardware addresses (Soundmonitor on the CIA-timer
 latch ``$DC04``/``$DC05``, defMON on the SID write band ``$D400..$D406``, JCH on
 ``STA $D405``/``$D40C``), found with :func:`find_register_stores`.
@@ -15,14 +14,7 @@ from typing import Dict, Iterable, List, Sequence, Set
 
 import numpy as _np
 from vagrant_moses import memmap as _mm
-from vagrant_moses.memmap import (  # pylint: disable=unused-import
-    # re-exported for dependent packages
-    CIA1_TIMER_A_HI,
-    CIA1_TIMER_A_LO,
-    SID_BASE,
-    SID_LAST,
-    SID_STRIDE,
-)
+from vagrant_moses.memmap import SID_BASE, SID_LAST, SID_STRIDE
 from vagrant_moses.sidorder import REGS as SID_REG_COUNT  # $D400..$D418
 
 from .image import SidImage

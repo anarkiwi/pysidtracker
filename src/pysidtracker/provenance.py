@@ -12,7 +12,8 @@ from types import SimpleNamespace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 import numpy as np
-
+from dejennings import insn_text
+from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
 
 from . import registers as reg
@@ -289,16 +290,11 @@ def _load_chain(insns, store_idx, stored_reg, max_depth):
 
 
 def _disasm(subject: bytearray, labels: Dict[str, int]):
-    try:
-        from jennings.disassembler import Disassembler
-        from jennings.utils.addressing import AddressParser
-    except ImportError as exc:  # pragma: no cover - jennings is a core dependency
-        raise EmulatorUnavailable(
-            "jennings is required to explain a write: pip install pysidtracker"
-        ) from exc
-    return Disassembler(
-        _mpu(bytearray(subject)), AddressParser(labels=dict(labels or {}))
-    )
+    """``text(pc)``: the instruction text at ``pc`` of ``subject`` as it is now,
+    ``labels`` (``{name: address}``) naming operands."""
+    mem = as_image(subject)
+    names = {addr: name for name, addr in (labels or {}).items()}
+    return lambda pc: insn_text(mem, pc, names)[1]
 
 
 class _PlaycallTracer:
@@ -476,7 +472,7 @@ def explain(
             )
         for step in chain:
             if step.pc is not None:
-                _, step.disasm = dis.instruction_at(step.pc)
+                step.disasm = dis(step.pc)
         out.append(
             Write(
                 frame,
@@ -484,16 +480,11 @@ def explain(
                 pc & 0xFFFF,
                 reg_off,
                 value,
-                _text(dis, pc & 0xFFFF) if store_idx is not None else "",
+                dis(pc & 0xFFFF) if store_idx is not None else "",
                 chain,
             )
         )
     return out
-
-
-def _text(dis, pc: int) -> str:
-    _, text = dis.instruction_at(pc)
-    return text
 
 
 def watch_grid(

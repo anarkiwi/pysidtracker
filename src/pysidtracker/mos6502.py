@@ -1,25 +1,22 @@
 """Shared MOS 6502 primitives the ``py*`` players and readers reinvented.
 
-Instruction lengths, opcode-class sets and a SID write-capturing flat memory: the small
-pieces every faithful 6502 transcription in the family needs, in one place. The ALU
-(``adc``, ``sbc``) is :mod:`cloudchaymber.alu`'s; ``s8`` and the linear-disassembly walker
-are :mod:`cloudchaymber.isa`'s.
+Opcode-class sets and a SID write-capturing flat memory: the small pieces every
+faithful 6502 transcription in the family needs, in one place. The ALU (``adc``, ``sbc``)
+is :mod:`cloudchaymber.alu`'s, ``s8`` :mod:`cloudchaymber.isa`'s and instruction
+lengths ``cloudchaymber.flow.graph.LEN``.
 """
 
 from __future__ import annotations
 
 from typing import Collection, List, Optional, Set, Tuple
 
-from cloudchaymber.isa import MODE_LEN, OPCODES
+from cloudchaymber.flow.graph import LEN
+from cloudchaymber.isa import OPCODES
+from vagrant_moses.memmap import SID_BASE
 
-from .registers import SID_BASE, SID_REG_COUNT
+from .registers import SID_REG_COUNT
 
 MEM_SIZE = 0x10000
-
-# 6502 instruction lengths (1/2/3 bytes) indexed by opcode. Undefined/illegal
-# opcodes take the legal length of their addressing-mode column, which keeps a
-# linear walk aligned.
-OP_LEN: Tuple[int, ...] = tuple(MODE_LEN[OPCODES[op][1]] for op in range(256))
 
 # Conditional-branch opcodes (2-byte, PC-relative).
 BRANCH_OPS = frozenset(op for op in range(256) if OPCODES[op][1] == "rel")
@@ -142,13 +139,6 @@ class SidWriteCapturingMemory:
         return out
 
 
-def disasm_len(opcode: int) -> Optional[int]:
-    """The byte length of ``opcode`` (1/2/3), or ``None`` if out of range."""
-    if 0 <= opcode < len(OP_LEN):
-        return OP_LEN[opcode]
-    return None
-
-
 OP_JSR = 0x20
 OP_JMP = 0x4C
 OP_LDX_IMM = 0xA2
@@ -199,7 +189,7 @@ def walk_calls(
                 return found
         if op in RETURN_OPS:
             return None
-        addr = (addr + OP_LEN[op]) & 0xFFFF
+        addr = (addr + int(LEN[op])) & 0xFFFF
     return None
 
 

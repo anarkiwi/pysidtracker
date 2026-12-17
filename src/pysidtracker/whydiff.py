@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from dejennings import insn_text
 from vagrant_moses import memmap as mm
 
 from . import gridcmp
@@ -818,10 +819,6 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
     accesses carry the instruction counter, and the code as it stood at each
     instruction is rebuilt by replaying the stores onto a copy of the memory.
     """
-    from jennings.devices.mpu6502 import MPU
-    from jennings.disassembler import Disassembler
-    from jennings.utils.addressing import AddressParser
-
     events: List[tuple] = []
     base = {"steps": 0}
 
@@ -833,9 +830,8 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
 
     observe_data_access(mpu, on_read=on_read, on_write=on_write)
     replica = bytearray(subject)
-    dis = Disassembler(
-        MPU(memory=replica), AddressParser(labels=dict(labels or {}, PLAY=play))
-    )
+    view = np.frombuffer(replica, np.uint8)
+    names = {addr: name for name, addr in dict(labels or {}, PLAY=play).items()}
     start = mpu.processorCycles
     base["steps"] = mpu.steps
     trace = mpu.run_to_rts_traced(play, 0, max_cycles, regs=True)
@@ -856,7 +852,7 @@ def _cpu_history_native(mpu, subject, play, labels, max_cycles) -> List[CpuStep]
             if is_write:
                 replica[addr] = value
             at += 1
-        size, text = dis.instruction_at(pc)
+        size, text = insn_text(view, pc, names)
         raw = bytes(replica[pc : pc + size])
         for j, byte in enumerate(raw):
             code[(pc + j) & 0xFFFF] = byte
@@ -894,17 +890,12 @@ def cpu_history(
     each step has its disassembly as the code stood, the registers after it, and the
     bytes it loaded and stored.
     """
-    from jennings.devices.mpu6502 import MPU
-    from jennings.disassembler import Disassembler
-    from jennings.utils.addressing import AddressParser
-
     image = data if isinstance(data, SidImage) else SidImage.from_bytes(bytes(data))
     subject, mpu, mem, play = boot_flat(image, subtune, max_cycles)
     for _ in range(frame):
         run_to_rts(mpu, mem, play, 0, max_cycles)
-    dis = Disassembler(
-        MPU(memory=subject), AddressParser(labels=dict(labels or {}, PLAY=play))
-    )
+    view = np.frombuffer(subject, np.uint8)
+    names = {addr: name for name, addr in dict(labels or {}, PLAY=play).items()}
     if mpu.native:
         return _cpu_history_native(mpu, subject, play, labels, max_cycles)
     reads: List[Tuple[int, int]] = []
@@ -918,7 +909,7 @@ def cpu_history(
     code = bytearray(0x10000)
     start = mpu.processorCycles
     for pc in call_steps(mpu, mem, play, 0, max_cycles):
-        size, text = dis.instruction_at(pc)
+        size, text = insn_text(view, pc, names)
         raw = bytes(subject[pc : pc + size])
         for i, byte in enumerate(raw):
             code[(pc + i) & 0xFFFF] = byte

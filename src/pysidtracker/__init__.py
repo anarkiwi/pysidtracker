@@ -158,7 +158,6 @@ from .loader import (
     speed_cia,
 )
 from .mos6502 import (
-    OP_LEN,
     SidWriteCapturingMemory,
     called_x_values,
     follow_jmp,
@@ -226,7 +225,6 @@ from .registers import (
     PAL_CLOCK_HZ,
     PAL_CYCLES_PER_FRAME,
     PW_HI_REGS,
-    SID_BASE,
     SID_REG_COUNT,
     SID_VOICE_OFFSET,
     SID_VOICES,
@@ -377,7 +375,6 @@ __all__ = [
     "NTSC_FREQ_HI",
     "NTSC_FREQ_LO",
     "NoteFreqTable",
-    "OP_LEN",
     "PAL_CLOCK_HZ",
     "PAL_CYCLES_PER_FRAME",
     "PAL_FREQ_HI",
@@ -396,7 +393,6 @@ __all__ = [
     "Rom",
     "RomFetchError",
     "SIDTRACE_IMAGE",
-    "SID_BASE",
     "SID_REG_COUNT",
     "SID_VOICES",
     "SID_VOICE_OFFSET",

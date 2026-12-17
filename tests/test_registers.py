@@ -26,9 +26,9 @@ def test_sid_predicates_and_mirror():
     assert not reg.is_sid_control(0xD415)
 
 
-def test_sid_write_band_and_dependent_reexports():
+@pytest.mark.usefixtures("one_engine")
+def test_sid_write_band_and_frame_timing():
     assert list(reg.sid_write_band(lo=0xD400, hi=0xD402)) == [0xD400, 0xD401, 0xD402]
-    assert (reg.CIA1_TIMER_A_LO, reg.CIA1_TIMER_A_HI) == (0xDC04, 0xDC05)
     assert reg.PAL_CYCLES_PER_FRAME == mm.PAL.cycles_per_frame
 
 

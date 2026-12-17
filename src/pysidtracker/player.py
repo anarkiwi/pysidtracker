@@ -13,8 +13,10 @@ from __future__ import annotations
 import abc
 from typing import Iterator, List, Optional, Tuple
 
+from vagrant_moses.memmap import SID_BASE
+
 from .poweron import place_tune, power_on_ram
-from .registers import PW_HI_REGS, SID_BASE, SID_REG_COUNT
+from .registers import PW_HI_REGS, SID_REG_COUNT
 
 
 def play_frames(player, max_frames: Optional[int] = None) -> Iterator:
