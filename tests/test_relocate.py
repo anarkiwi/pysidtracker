@@ -43,6 +43,7 @@ def test_relocate_operands_moves_remaps_and_refuses():
         relocate_operands(img, code, moved, 0x2000, forbidden=range(0x2000, 0x2100))
 
 
+@pytest.mark.usefixtures("one_engine")
 def test_walk_code_takes_a_patched_jump_to_its_loaded_target():
     img = SidImage.from_prg(b"\x00\x10" + bytes(0x40))
     # $1000: LDA #$30 / STA $1006 / JMP $1020 (operand patched) / $1020: RTS.
