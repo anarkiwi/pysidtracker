@@ -5,7 +5,7 @@ import pytest
 from vagrant_moses import memmap as mm
 
 from pysidtracker import SidImage, TriggerSource, playroutine_cadence
-from pysidtracker.cadence import _cadence, _driver_base, _Machine
+from pysidtracker.cadence import _cadence, _Machine
 from pysidtracker.errors import SidParseError
 from pysidtracker.testing import resolve_tune
 
