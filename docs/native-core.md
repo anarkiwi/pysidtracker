@@ -17,7 +17,7 @@ The native core copies the buffer given to `wire_mpu` and owns the RAM afterward
 | Helper | Native | Reference MPU |
 |---|---|---|
 | `run_to_rts`, `run_to_rts_until` | `mpu.run_to_rts[_until]` | stepped |
-| `run_until(mpu, stop_pcs, sp_above, max_cycles)` | `mpu.run_until` | stepped, same stop reasons |
+| `run_until(mpu, stop_pcs, sp_above, max_cycles)` | `mpu.run_until(breaks=Breakpoints(stop_pcs))` | stepped, same stop reasons |
 | `trace_pcs(mpu, mem, pc, acc, max_cycles, sink)` | `mpu.run_to_rts_traced` | stepped, PC appended live |
 | `step_to_rts` | stepped | stepped |
 
@@ -32,8 +32,8 @@ reports them. `SidWriteLog` observes SID writes only and reads `mem.last_load`.
 
 ## What still steps from Python
 
-- `cadence._Machine` runs to the next event (`execute_events`): `run_until` with the KERNAL window as a
-  `stop_ranges` entry, `stop_on_idle` for the idle test and `stop_on_irq` while an asserted IRQ is masked; `execute_stepped`
+- `cadence._Machine` runs to the next event (`execute_events`): `run_until` with the KERNAL window as a `Breakpoints`
+  range, `stop_on_idle` for the idle test and `stop_on_irq` while an asserted IRQ is masked; `execute_stepped`
   is the reference loop.
 - `whydiff.cpu_history` and `provenance` run one traced native call (`run_to_rts_traced`, registers
   on) and rebuild the code as it stood at each instruction by replaying the recorded stores
