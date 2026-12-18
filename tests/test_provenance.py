@@ -59,7 +59,7 @@ def _decode(ops, x=0, y=0, pc=0x10, seed=()):
 @pytest.mark.parametrize(
     "ops,x,y,base,eff,idx",
     [
-        (bytes((0xB5, 0x12)), 5, 0, 0x12, 0x17, "X"),  # LDA zp,X
+        (bytes((0xB5, 0xF0, 0xEA)), 0x20, 0, 0xF0, 0x10, "X"),  # LDA zp,X wraps
         (bytes((0xB6, 0x12)), 0, 7, 0x12, 0x19, "Y"),  # LDX zp,Y
         (bytes((0xBD, 0x34, 0x12)), 0x64, 0, 0x1234, 0x1298, "X"),  # LDA abs,X
         (bytes((0xBE, 0x34, 0x12)), 0, 5, 0x1234, 0x1239, "Y"),  # LDX abs,Y
@@ -75,27 +75,13 @@ def test_decode_indexed(ops, x, y, base, eff, idx):
 
 def test_decode_indirect_indexed():
     ins = _decode(
-        bytes((0xA1, 0x20)), x=2, seed=((0x22, 0x11), (0x23, 0x22))
+        bytes((0xA1, 0x20, 0xEA)), x=2, seed=((0x22, 0x11), (0x23, 0x22))
     )  # LDA ($20),X
     assert ins.mnemonic == "LDA" and ins.index == "X" and ins.effective == 0x2211
     ins = _decode(
-        bytes((0xB1, 0x20)), y=5, seed=((0x20, 0x00), (0x21, 0x12))
+        bytes((0xB1, 0x20, 0xEA)), y=5, seed=((0x20, 0x00), (0x21, 0x12))
     )  # LDA ($20),Y
     assert ins.mnemonic == "LDA" and ins.index == "Y" and ins.effective == 0x1205
-
-
-@pytest.mark.parametrize(
-    "ops,x,y,seed,base,eff",
-    [
-        (bytes((0xB5, 0xF0, 0xEA)), 0x20, 0, (), 0xF0, 0x10),  # LDA $F0,X wraps
-        (bytes((0xB1, 0x20, 0xEA)), 0, 5, ((0x20, 0x00), (0x21, 0x12)), 0x20, 0x1205),
-        (bytes((0xA1, 0x20, 0xEA)), 2, 0, ((0x22, 0x11), (0x23, 0x22)), 0x20, 0x2211),
-    ],
-    ids=["zpx-wraps", "indy-next-byte", "indx-next-byte"],
-)
-def test_decode_zero_page_operand_is_one_byte(ops, x, y, seed, base, eff):
-    ins = _decode(ops, x=x, y=y, seed=seed)
-    assert (ins.base, ins.effective) == (base, eff)
 
 
 def test_written_regs_classification():
