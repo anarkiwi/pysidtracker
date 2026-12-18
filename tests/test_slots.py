@@ -57,6 +57,10 @@ def test_add_slots_keeps_kinds_and_banks():
     assert img.ports == {0x1000: 0x30, 0x1003: 0x37, 0x1006: 0x37}
     high = add_slots(_image(0xE000, jmps(0xE000)))
     assert high.ports[0xE000] == psid_iomap(0xE000) == 0x35
+    rsid = _image(0xE000, jmps(0xE000))
+    rsid.kind = "rsid"
+    assert add_slots(rsid).ports[0xE000] == 0x37
+    assert add_slots(_image(0xE000, jmps(0xE000)), port=0x34).ports[0xE000] == 0x34
 
 
 @pytest.mark.usefixtures("one_engine")

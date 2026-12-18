@@ -56,35 +56,21 @@ def _decode(ops, x=0, y=0, pc=0x10, seed=()):
 # --- addressing decode ------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "ops,x,y,base,eff,idx",
-    [
-        (bytes((0xB5, 0xF0, 0xEA)), 0x20, 0, 0xF0, 0x10, "X"),  # LDA zp,X wraps
-        (bytes((0xB6, 0x12)), 0, 7, 0x12, 0x19, "Y"),  # LDX zp,Y
-        (bytes((0xBD, 0x34, 0x12)), 0x64, 0, 0x1234, 0x1298, "X"),  # LDA abs,X
-        (bytes((0xBE, 0x34, 0x12)), 0, 5, 0x1234, 0x1239, "Y"),  # LDX abs,Y
-    ],
-)
-def test_decode_indexed(ops, x, y, base, eff, idx):
-    ins = _decode(ops, x=x, y=y)
-    assert ins.base == base
-    assert ins.effective == eff
-    assert ins.index == idx
-    assert ins.index_value == (x if idx == "X" else y)
-
-
-def test_decode_indirect_indexed():
-    ins = _decode(
-        bytes((0xA1, 0x20, 0xEA)), x=2, seed=((0x22, 0x11), (0x23, 0x22))
-    )  # LDA ($20),X
-    assert ins.mnemonic == "LDA" and ins.index == "X" and ins.effective == 0x2211
-    ins = _decode(
-        bytes((0xB1, 0x20, 0xEA)), y=5, seed=((0x20, 0x00), (0x21, 0x12))
-    )  # LDA ($20),Y
-    assert ins.mnemonic == "LDA" and ins.index == "Y" and ins.effective == 0x1205
-
-
-def test_written_regs_classification():
+def test_decode_addressing_and_written_regs():
+    rows = [  # ops, x, y, seed, (base, effective, index)
+        ((0xB5, 0xF0, 0xEA), 0x20, 0, (), (0xF0, 0x10, "X")),  # LDA zp,X wraps
+        ((0xB6, 0x12), 0, 7, (), (0x12, 0x19, "Y")),  # LDX zp,Y
+        ((0xBD, 0x34, 0x12), 0x64, 0, (), (0x1234, 0x1298, "X")),  # LDA abs,X
+        ((0xBE, 0x34, 0x12), 0, 5, (), (0x1234, 0x1239, "Y")),  # LDX abs,Y
+        ((0xA1, 0x20, 0xEA), 2, 0, ((0x22, 0x11), (0x23, 0x22)), (0x20, 0x2211, "X")),
+        ((0xB1, 0x20, 0xEA), 0, 5, ((0x20, 0x00), (0x21, 0x12)), (0x20, 0x1205, "Y")),
+        ((0xAD, 0x34, 0x12), 0, 0, (), (0x1234, 0x1234, None)),  # LDA abs
+        ((0x20, 0x34, 0x12), 0, 0, (), (0x1234, 0x1234, None)),  # JSR abs
+    ]
+    for ops, x, y, seed, want in rows:
+        ins = _decode(bytes(ops), x=x, y=y, seed=seed)
+        assert (ins.base, ins.effective, ins.index) == want, ops
+        assert ins.index_value == {"X": x, "Y": y}.get(ins.index)
     assert _decode(bytes((0xA5, 0x00))).writes == frozenset({"A"})  # LDA zp
     assert _decode(bytes((0xA6, 0x00))).writes == frozenset({"X"})  # LDX zp
     assert _decode(bytes((0xA4, 0x00))).writes == frozenset({"Y"})  # LDY zp
