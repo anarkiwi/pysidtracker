@@ -16,9 +16,12 @@ MOST_SLOTS = 16
 
 SLOT = "slot"
 
+#: The ``$01`` an RSID's code runs under (BASIC, KERNAL and I/O in).
+RSID_PORT = 0x37
+
 
 def slot_entries(mem, load: int, loaded=None, most: int = MOST_SLOTS) -> Dict[int, str]:
-    """``{address: "slot"}`` of the ``JMP abs`` run at ``load`` of the 64 KiB ``mem``.
+    """``{address: "slot"}`` of the ``JMP abs`` run at ``load`` of the C64 memory ``mem``.
 
     The run ends at a byte not ``JMP``, a slot not wholly in ``loaded`` (bool [65536],
     default all) or in memory, a slot whose target is not loaded, or after ``most``.
@@ -39,11 +42,11 @@ def slot_entries(mem, load: int, loaded=None, most: int = MOST_SLOTS) -> Dict[in
     return out
 
 
-def add_slots(img, most: Optional[int] = None):
+def add_slots(img, most: Optional[int] = None, port: Optional[int] = None):
     """Add :func:`slot_entries` at ``img.header["load"]`` to the dejennings ``Image``.
 
-    Each takes the ``$01`` the PSID driver banks in unless ``img`` has a port for it;
-    an entry ``img`` already holds keeps its kind. Returns ``img``.
+    A new slot's ``$01`` is ``port``, else ``$37`` for an RSID (``img.kind``), else the
+    PSID driver's; an entry ``img`` already holds keeps its kind and port. Returns ``img``.
     """
     found = slot_entries(
         img.mem,
@@ -51,6 +54,8 @@ def add_slots(img, most: Optional[int] = None):
         img.loaded(),
         MOST_SLOTS if most is None else most,
     )
+    rsid = getattr(img, "kind", None) == "rsid"
     for addr, why in found.items():
-        img.entry(addr, why, img.ports.get(addr, psid_iomap(addr)))
+        bank = port if port is not None else RSID_PORT if rsid else psid_iomap(addr)
+        img.entry(addr, why, img.ports.get(addr, bank))
     return img

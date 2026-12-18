@@ -63,6 +63,7 @@ imports only numpy and vagrant-moses, and the package imports its other modules 
   the 64 KiB `mem`, ascending. It ends at a byte that is not `JMP`, a slot not wholly loaded
   (`loaded`, bool [65536], default all) or past `$FFFF`, a slot whose target is not loaded,
   or after `most` slots.
-- `add_slots(img, most=None) -> img`: adds them to a dejennings `Image` at
-  `img.header["load"]`, each with `psid_iomap`'s `$01` unless the image has a port for it; an
-  entry the image already holds (init, play) keeps its kind.
+- `add_slots(img, most=None, port=None) -> img`: adds them to a dejennings `Image` at
+  `img.header["load"]`. A new slot's `$01` is `port`, else `$37` for an RSID (`img.kind ==
+  "rsid"`), else `psid_iomap`'s; an entry the image already holds (init, play) keeps its kind
+  and port.
