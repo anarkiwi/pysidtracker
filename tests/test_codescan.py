@@ -18,9 +18,12 @@ def _image(payload, load=0x1000):
     return SidImage.from_prg(bytes([load & 0xFF, load >> 8]) + bytes(payload))
 
 
-def test_multiple_matches_and_none():
-    payload = [0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60, 0xA9, 0x03, 0x60]
-    img = _image(payload)
+@pytest.mark.usefixtures("one_engine")
+def test_find_code_over_an_image():
+    img = _image([0xA9, 0x2A, 0x8D, 0x05, 0xD4])
+    assert img.find_code("A9 {imm} 8D 05 D4").captures == {"imm": 0x2A}
+    assert len(img.find_code_all("A9 {imm} 8D 05 D4")) == 1
+    img = _image([0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60, 0xA9, 0x03, 0x60])
     hits = find_code_all(img, "A9 {v} 60")
     assert [h.addr for h in hits] == [0x1000, 0x1003, 0x1006]
     assert [h.captures["v"] for h in hits] == [1, 2, 3]
@@ -30,12 +33,6 @@ def test_multiple_matches_and_none():
     assert find_code_first(img, "A9 {v} 60", end=0x1003).captures["v"] == 1
     assert find_code_all(img, "A9 {v} 60", start=0x2000) == []
     assert find_code_all(img, "A9 {v} 60", start=0x1004, end=0x1006) == []
-
-
-def test_image_convenience_methods():
-    img = _image([0xA9, 0x2A, 0x8D, 0x05, 0xD4])
-    assert img.find_code("A9 {imm} 8D 05 D4").captures == {"imm": 0x2A}
-    assert len(img.find_code_all("A9 {imm} 8D 05 D4")) == 1
 
 
 # --- re-expressing real parser fingerprints as CodePatterns ----------------
