@@ -14,6 +14,7 @@ import sys
 from tqdm import tqdm
 
 from pysidtracker import host_check, pathfuzz, paths
+from pysidtracker.codescan import find_code_all, jump_table, play_entries
 from pysidtracker.detect import resolve_entry_points
 from pysidtracker.disasm import disassemble, entry_labels, image_after_init
 from pysidtracker.image import SidImage
@@ -25,6 +26,14 @@ from pysidtracker.whydiff import cpu_history
 FRAMES = 4
 CALL_CYCLES = 300_000
 HOST_CYCLES = (3_000_000, 3_020_000)
+#: Generic code patterns scanned in every tune.
+SCANS = (
+    "20 {target:w}",
+    "4C ?? ?? 4C {target:w}",
+    "A9 {value} 8D {addr:w}",
+    "BD {table:w} 9D ?? D4",
+    "B9 ?? ?? 99 {sid:w}",
+)
 
 
 def _rows(rows):
@@ -74,9 +83,25 @@ def snapshot(path):
             sorted(code.edge_names().values()),
             [code.text(pc) for pc in sorted(code.seen)],
             [list(code.insn(pc)[3]) for pc in sorted(code.seen)],
+            sorted(code.pred.items()),
+            sorted(code.calls.items()),
         ]
 
     _guard(out, "static_code", static)
+
+    def scans():
+        found = {
+            spec: [
+                [m.addr, sorted(m.captures.items())] for m in find_code_all(image, spec)
+            ]
+            for spec in SCANS
+        }
+        end = jump_table(image, image.end)
+        found["jump_table"] = end
+        found["play_entries"] = sorted(play_entries(image, end)) if end else None
+        return found
+
+    _guard(out, "codescan", scans)
     _guard(
         out,
         "data_mask",

@@ -15,7 +15,23 @@ from .errors import SidParseError
 from .mos6502 import peek_word
 
 # The CPU port value of an all-RAM view: the walk reads the span as code wherever it lies.
-_ALL_RAM = 0x30
+ALL_RAM = 0x30
+
+
+def as_loaded(lo: int, hi: int):
+    """A :func:`dejennings.descend` resolver taking each undecoded static target in
+    ``[lo, hi)`` (a self-modified transfer's) to the target its operand holds now."""
+
+    def resolve(_mem, insns, _unresolved):
+        return {
+            pc: [insn.target]
+            for pc, insn in insns.items()
+            if insn.target is not None
+            and insn.target not in insns
+            and lo <= insn.target < hi
+        }
+
+    return resolve
 
 
 def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
@@ -26,21 +42,12 @@ def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
     """
     roots = [s & 0xFFFF for s in starts]
 
-    def as_loaded(_mem, insns, _unresolved):
-        return {
-            pc: [insn.target]
-            for pc, insn in insns.items()
-            if insn.target is not None
-            and insn.target not in insns
-            and lo <= insn.target < hi
-        }
-
     listing = descend(
         image.mem,
         roots,
         inside=[(lo, hi)],
-        ports={s: _ALL_RAM for s in roots},
-        resolvers=(as_loaded,),
+        ports={s: ALL_RAM for s in roots},
+        resolvers=(as_loaded(lo, hi),),
     )
     return {pc: insn.size for pc, insn in sorted(listing.insns.items())}
 

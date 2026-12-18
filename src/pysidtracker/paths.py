@@ -20,7 +20,7 @@ from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Uni
 
 import numpy as np
 from cloudchaymber.flow.graph import LEN
-from dejennings import insn_text
+from dejennings import descend, insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
 from vagrant_moses import sidorder
@@ -29,6 +29,7 @@ from . import registers as reg
 from .gridcmp import REG_NAMES
 from .image import SidImage
 from .player import MemPlayer
+from .relocate import ALL_RAM, as_loaded
 from .variants import _decode, _digest
 from .whydiff import player_roots, sid_cell
 
@@ -156,6 +157,7 @@ class StaticCode:
         self.seen: set = set()
         self.calls: Dict[int, int] = {}
         self.edges: set = set()
+        self._seeds: set = set()
 
     def inspan(self, pc: int) -> bool:
         return self.lo <= pc < self.hi
@@ -199,60 +201,47 @@ class StaticCode:
         return [(pc, s) for pc in sorted(self.seen) for s in self._succ(pc) or [out]]
 
     def explore(self, seeds, entries) -> None:
-        """Descend from ``seeds``, adding decoded runs and static edges.
-
-        A later descent extends the runs only into code an earlier one had not seen.
-        """
-        seen = self.seen
-        known = set(seen)
-        stack = sorted(s for s in seeds if self.inspan(s))
-        while stack:
-            pc = stack.pop()
-            while self.inspan(pc) and pc not in seen:
-                seen.add(pc)
-                mn, mode, length, _ = self.insn(pc)
-                if mn not in _CF_MNEMONICS:
-                    pc += length
-                    continue
-                targets = [self._target(pc)] if mode in ("rel", "abs") else []
-                targets += [pc + length] if mode == "rel" else []
-                if mn == "JSR" and self.inspan(pc + length):
-                    self.calls[pc] = targets[0]
-                    stack.append(pc + length)
-                    if not self.inspan(targets[0]):
-                        self.edges.add((_OUT, pc + length))
-                for t in targets:
-                    self.edges.add((pc, t if self.inspan(t) else _OUT))
-                    stack.append(t)
-                break
-        for pc in sorted(seen - known):
+        """Descend from ``seeds`` and every earlier seed (:func:`dejennings.descend` in
+        the span, all RAM, both arms of every branch, a self-modified transfer to the
+        target its operand holds now), setting the decoded runs and the
+        static edges; each ``RTS`` of a called routine leads to its callers' return sites,
+        and one reached from an ``entries`` routine leads out."""
+        self._seeds |= {s for s in seeds if self.inspan(s)}
+        roots = sorted(self._seeds)
+        listing = descend(
+            self.mem,
+            roots,
+            inside=[(self.lo, self.hi)],
+            ports={s: ALL_RAM for s in roots},
+            prune=False,
+            resolve=False,
+            resolvers=(as_loaded(self.lo, self.hi),),
+            vectors=False,
+        )
+        seen = {pc for pc in listing.insns if self.inspan(pc)}
+        self.seen.clear()
+        self.seen.update(seen)
+        self.calls.clear()
+        self.edges.clear()
+        for src, dst in listing.edges(calls=True, returns=True):
+            mn, _, length, _ = self.insn(src) if src in seen else (None, 0, 0, 0)
+            if mn not in _CF_MNEMONICS or (mn == "JSR" and dst == src + length):
+                continue
+            if mn == "RTS" and not self.inspan(dst):
+                continue
+            self.edges.add((src, dst if self.inspan(dst) else _OUT))
+        for pc in sorted(seen):
             mn, _, length, _ = self.insn(pc)
-            if mn not in _CF_MNEMONICS and pc + length in seen - known:
+            if mn == "JSR" and self.inspan(pc + length):
+                target = self._target(pc)
+                self.calls[pc] = target
+                if not self.inspan(target):
+                    self.edges.add((_OUT, pc + length))
+            elif mn not in _CF_MNEMONICS and pc + length in seen:
                 self.pred.setdefault(pc + length, pc)
-        self._returns(entries)
-
-    def _returns(self, entries) -> None:
-        """Add each routine's ``RTS`` edges to its callers' return sites."""
-        rets: Dict[int, List[int]] = {}
-
-        def ends(entry: int) -> List[int]:
-            if entry not in rets:
-                todo, done, out = [entry], set(), []
-                while todo:
-                    pc = todo.pop()
-                    if pc in done or pc not in self.seen:
-                        continue
-                    done.add(pc)
-                    if self.insn(pc)[0] == "RTS":
-                        out.append(pc)
-                    todo += self._succ(pc)
-                rets[entry] = out
-            return rets[entry]
-
-        for site, target in self.calls.items():
-            self.edges.update((r, site + 3) for r in ends(target))
         for entry in entries:
-            self.edges.update((r, _OUT) for r in ends(entry))
+            if entry in seen:
+                self.edges.update((r, _OUT) for r in listing.exits(entry))
 
     def prefix(self, pc: int) -> tuple:
         """Normalised straight-line run of decoded instructions falling into ``pc``."""

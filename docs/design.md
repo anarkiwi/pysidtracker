@@ -47,15 +47,15 @@ re-invented the same three primitives, now shared here.
 
 ### `codescan` — masked code-fragment search
 
-`CodePattern("A9 {imm} 8D 05 D4")` compiles an opcode skeleton where a two-hex
+`CodePattern("A9 {imm} 8D 05 D4")` (dejennings' `Pattern`) compiles an opcode skeleton where a two-hex
 literal matches exactly, `??` is a wildcard byte, `{name}` captures one operand
 byte and `{name:w}` captures a little-endian word. `find_code_all(image, pat)` /
 `find_code_first(...)` scan `image.mem` (from `image.load`) and return
-`Match(addr, captures)`. This one abstraction expresses every parser
+dejennings' `Match(addr, captures)` from its `find`, over `[start, end)`. This one abstraction expresses every parser
 fingerprint: pyfuturecomposer's and pydefmon's `None`-wildcard token lists,
 pymusicassembler's `re` capture groups (`BD {lo:w} 85 FA …`), pyjch's
-`prefix<operand>suffix` idioms, and JCH/defMON SID-store signatures. The
-literal/wildcard prefilter is numpy-accelerated with a pure-stdlib fallback.
+`prefix<operand>suffix` idioms, and JCH/defMON SID-store signatures. Player
+signatures and the `SidImage` default range stay here; the scan is dejennings'.
 
 `SitePattern` adds the variable-length dialect for on/off build sites, compiled
 to a bytes regex: `( on: A9 01 | off: A9 00 )` alternation (the matched label is
