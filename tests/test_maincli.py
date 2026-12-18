@@ -7,13 +7,13 @@ import pytest
 from vagrant_moses.memmap import SID_BASE
 
 from pysidtracker import (
-    BaseSidParser,
     FormatCommand,
     MemPlayer,
     SidFormat,
     SidError,
     SidParseError,
 )
+from pysidtracker.base import BaseSidParser
 from pysidtracker import formats as formats_mod
 from pysidtracker import maincli
 

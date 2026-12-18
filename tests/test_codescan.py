@@ -12,6 +12,9 @@ from pysidtracker import (
 from pysidtracker.codescan import jump_table, play_entries
 
 
+from .helpers import jmps
+
+
 def _image(payload, load=0x1000):
     return SidImage.from_prg(bytes([load & 0xFF, load >> 8]) + bytes(payload))
 
@@ -160,15 +163,9 @@ def test_routine_chain():
         RoutineChain([("entry", "A2 {x}"), ("nope", "EA")]).discover(image, 0x1000)
 
 
-def _jumps(*targets):
-    return b"".join(bytes([0x4C, t & 0xFF, t >> 8]) for t in targets)
-
-
 # $1000: a stray pair aiming outside its player, a NOP; $1007: init/play/volume
 # table; $1010: player code; $1013: data
-_PLAYER = (
-    _jumps(0x3000, 0x4000) + b"\xea" + _jumps(0x1010, 0x1011, 0x1012) + b"\x60" * 3
-)
+_PLAYER = jmps(0x3000, 0x4000) + b"\xea" + jmps(0x1010, 0x1011, 0x1012) + b"\x60" * 3
 
 
 @pytest.mark.parametrize("source", [_image(_PLAYER), bytes(0x1000) + _PLAYER])
