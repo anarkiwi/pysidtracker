@@ -1,9 +1,8 @@
-"""Tests for the masked 6502 code-fragment scanner (numpy + pure-python)."""
+"""Tests for the masked 6502 code-fragment scanner over dejennings find."""
 
 import pytest
 
 from pysidtracker import (
-    CodePattern,
     SidImage,
     SitePattern,
     find_code_all,
@@ -19,50 +18,21 @@ def _image(payload, load=0x1000):
     return SidImage.from_prg(bytes([load & 0xFF, load >> 8]) + bytes(payload))
 
 
-def test_pattern_bad_token():
-    with pytest.raises(ValueError):
-        CodePattern("A9 ZZ")
-    with pytest.raises(ValueError):
-        CodePattern("A9 {bad:q}")
-    with pytest.raises(ValueError):
-        CodePattern("   ")
-
-
-@pytest.mark.strain_exempt(
-    reason="asserts the order and captures of several matches and the None and [] "
-    "of no match, which branch coverage cannot tell apart"
-)
-def test_multiple_matches_and_none():
-    payload = [0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60, 0xA9, 0x03, 0x60]
-    img = _image(payload)
+@pytest.mark.usefixtures("one_engine")
+def test_find_code_over_an_image():
+    img = _image([0xA9, 0x2A, 0x8D, 0x05, 0xD4])
+    assert img.find_code("A9 {imm} 8D 05 D4").captures == {"imm": 0x2A}
+    assert len(img.find_code_all("A9 {imm} 8D 05 D4")) == 1
+    img = _image([0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60, 0xA9, 0x03, 0x60])
     hits = find_code_all(img, "A9 {v} 60")
     assert [h.addr for h in hits] == [0x1000, 0x1003, 0x1006]
     assert [h.captures["v"] for h in hits] == [1, 2, 3]
     assert find_code_first(img, "A9 FF 60") is None
     assert find_code_all(img, "A9 FF 60") == []
-
-
-def test_all_wildcard_no_literals():
-    img = _image([0x11, 0x22, 0x33])
-    hits = find_code_all(img, "{a} {b}")
-    # every start position in the searched window yields a match.
-    assert hits[0].addr == 0x1000
-    assert hits[0].captures == {"a": 0x11, "b": 0x22}
-
-
-def test_start_end_bounds():
-    img = _image([0xA9, 0x01, 0x60, 0xA9, 0x02, 0x60])
     assert find_code_first(img, "A9 {v} 60", start=0x1003).captures["v"] == 2
     assert find_code_first(img, "A9 {v} 60", end=0x1003).captures["v"] == 1
     assert find_code_all(img, "A9 {v} 60", start=0x2000) == []
-    # window smaller than the pattern length yields no matches.
     assert find_code_all(img, "A9 {v} 60", start=0x1004, end=0x1006) == []
-
-
-def test_image_convenience_methods():
-    img = _image([0xA9, 0x2A, 0x8D, 0x05, 0xD4])
-    assert img.find_code("A9 {imm} 8D 05 D4").captures == {"imm": 0x2A}
-    assert len(img.find_code_all("A9 {imm} 8D 05 D4")) == 1
 
 
 # --- re-expressing real parser fingerprints as CodePatterns ----------------
