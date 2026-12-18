@@ -7,7 +7,7 @@
 
 use std::cell::Cell;
 
-use jennings_core::{run_until, Access, AddrSet, Bus, Cpu, FlatBus, FlatMemory, Hooks, Until};
+use jennings_core::{run_until, Access, Breaks, Bus, Cpu, FlatBus, FlatMemory, Hooks, Until};
 
 use crate::vm::{
     chip_input, chip_output, port_read, Bail, Env, Flow, Native, Routes, Vm, REGISTERS, SID_BASE,
@@ -17,6 +17,8 @@ pub const SID_REG_COUNT: usize = 25;
 const PW_HI: [usize; 3] = [0x03, 0x0A, 0x11];
 const BANKED_PAGES: [u8; 5] = [0xA, 0xB, 0xD, 0xE, 0xF];
 const FREE: u16 = 0;
+/// The 4 KiB block the I/O area occupies, as `FlatMemory::set_io` takes it.
+const IO_BLOCK: u16 = 1 << 0xD;
 
 /// Notes a device access, which Python alone answers, and lets the access complete as RAM.
 struct Gate<'a> {
@@ -194,7 +196,7 @@ impl Native for CpuNative<'_> {
         }
         cpu.pc = addr;
         let start = cpu.cycles;
-        let stop: AddrSet = [resume].into_iter().collect();
+        let stop = Breaks::at([resume]);
         while cpu.pc != resume {
             if cpu.sp > base {
                 return Ok(true);
@@ -205,7 +207,7 @@ impl Native for CpuNative<'_> {
             let mut until = Until {
                 sp_above: Some(base as i32),
                 max_cycles: Some(self.max_cycles - (cpu.cycles - start) - 1),
-                stop_pcs: Some(&stop),
+                breaks: Some(&stop),
                 stop_on_jam: true,
                 ..Until::default()
             };
@@ -222,7 +224,7 @@ struct Bank {
     io: bool,
     pages: Vec<(u8, Vec<u8>)>,
     overlay: u16,
-    entries: AddrSet,
+    entries: Breaks,
     slot: Vec<u16>,
 }
 
@@ -304,7 +306,7 @@ impl Machine {
             io,
             pages,
             overlay,
-            entries: entries.iter().copied().collect(),
+            entries: Breaks::at(entries.iter().copied()),
             slot,
         });
         Ok(())
@@ -336,7 +338,7 @@ impl Machine {
                 None => self.mem.set_page(page, None),
             }
         }
-        self.mem.set_io(bank.io);
+        self.mem.set_io(if bank.io { IO_BLOCK } else { 0 });
         self.bits = bits;
         self.mapped = true;
         Ok(())
@@ -539,7 +541,7 @@ impl Machine {
         self.cpu.pc = self.play;
         let start = self.cpu.cycles;
         while self.cpu.sp < top && self.cpu.cycles - start < self.max_cycles {
-            if !self.bank().entries.contains(self.cpu.pc) {
+            if !self.bank().entries.breaks_at(self.cpu.pc) {
                 self.cpu_until(top, self.max_cycles - (self.cpu.cycles - start) - 1)?;
                 continue;
             }
@@ -560,7 +562,7 @@ impl Machine {
         let mut until = Until {
             sp_above: Some(top as i32 - 1),
             max_cycles: Some(cycles),
-            stop_pcs: Some(&bank.entries),
+            breaks: Some(&bank.entries),
             stop_on_jam: true,
             ..Until::default()
         };

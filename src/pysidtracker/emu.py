@@ -13,6 +13,7 @@ from array import array
 from typing import Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
+from jennings.devices.mpu6502 import Breakpoints
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import Bus
 from vagrant_moses.cpu import access_cycle, flat_mpu, run_to_rts
@@ -239,7 +240,9 @@ def run_until(mpu, stop_pcs=(), sp_above=None, max_cycles=None) -> str:
     """
     if getattr(mpu, "native", False):
         return mpu.run_until(
-            max_cycles=max_cycles, stop_pcs=stop_pcs, sp_above=sp_above
+            max_cycles=max_cycles,
+            breaks=Breakpoints(stop_pcs) if stop_pcs else None,
+            sp_above=sp_above,
         )
     start = mpu.processorCycles
     while True:
@@ -372,7 +375,7 @@ def run_to_rts_until(mpu, mem, pc: int, acc: int, pcs, max_cycles: int) -> bool:
     routine returned or ``max_cycles`` ran out first.
     """
     if getattr(mpu, "native", False):
-        return mpu.run_to_rts_until(pc, acc, pcs, max_cycles)
+        return mpu.run_to_rts_until(pc, acc, Breakpoints(pcs), max_cycles)
     for at in call_steps(mpu, mem, pc, acc, max_cycles):
         if at in pcs:
             return True

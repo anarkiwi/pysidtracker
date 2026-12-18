@@ -16,6 +16,7 @@ from vagrant_moses import memmap as mm
 from vagrant_moses.sidorder import REGS
 from vagrant_moses.c64 import dispatch_vector
 from pypsid import RSID_MAGIC
+from jennings.devices.mpu6502 import Breakpoints
 
 from . import registers as reg
 from .emu import access_cycle, live_ram, wire_mpu
@@ -32,7 +33,6 @@ _RET, _EXCEPTION = 0xA0, 0xC4
 _KERNAL_ACK, _KERNAL_NMI = 0xEA7E, 0xFE47
 _BRK, _RTI, _I_FLAG = 0x00, 0x40, 0x04
 _VIC = (-1, 0)
-_KERNAL_RANGE = ((mm.KERNAL_BASE, 0x10000),)
 _RMW = frozenset(
     (0x0E, 0x1E, 0x2E, 0x3E, 0x4E, 0x5E, 0x6E, 0x7E, 0xCE, 0xDE, 0xEE, 0xFE)
 )
@@ -466,6 +466,7 @@ class _Machine:
         unmasked, or an instruction that leaves ``pc`` and ``sp`` unchanged (idle).
         """
         mpu, bus = self.mpu, self.bus
+        kernal = Breakpoints(ranges=[(mm.KERNAL_BASE, 0x10000)])
         end, nmi, due, irq = self.max_cycles, False, None, False
         handlers = self.handlers
         while mpu.processorCycles < end:
@@ -487,7 +488,7 @@ class _Machine:
             mpu.stop, self.brk = False, False
             reason = mpu.run_until(
                 max_cycles=min(end, due[0] if due else end) - now - 1,
-                stop_ranges=_KERNAL_RANGE if inside and bus.bits & mm.HIRAM else None,
+                breaks=kernal if inside and bus.bits & mm.HIRAM else None,
                 sp_above=self.frames[-1] if inside else None,
                 stop_on_idle=True,
                 stop_on_irq=irq,

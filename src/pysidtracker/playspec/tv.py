@@ -502,12 +502,16 @@ def _run_routine(mpu, memory: bytearray) -> None:
             depth += {0x20: 1, 0x60: -1}.get(opcode, 0)
             mpu.step()
         return
+    from jennings.devices.mpu6502 import (  # pylint: disable=import-outside-toplevel
+        Breakpoints,
+    )
+
     depth, first = 0, mpu.steps
     while (need := BUDGET - (mpu.steps - first)) > 0:
         ops = np.isin(np.frombuffer(memory, np.uint8), (0x20, 0x60))
         # at least two cycles an instruction: no more than ``need`` run
         reason = mpu.run_until(
-            max_cycles=2 * need - 2, stop_pcs=np.flatnonzero(ops).tolist()
+            max_cycles=2 * need - 2, breaks=Breakpoints(np.flatnonzero(ops))
         )
         if reason != "pc":
             continue
