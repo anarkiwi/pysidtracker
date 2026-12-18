@@ -7,291 +7,302 @@ pyfuturecomposer, pymusicassembler, pydefmon, pyjch) build on for a consistent
 API.
 """
 
-from . import mos6502, notefreq, registers
-from .d64 import D64File, read_d64
-from .audio import (
-    default_device,
-    frames_to_seconds,
-    render_player_samples,
-    render_player_wav,
-    render_samples,
-    render_wav,
-    resolve_device,
-    seconds_to_frames,
-)
-from .base import BaseSidParser
-from .cadence import (
-    Cadence,
-    TriggerSource,
-    cadence_from_latch,
-    cadence_info,
-    playroutine_cadence,
-)
-from .bytegrammar import (
-    REACH,
-    BitField,
-    BitmapPostLex,
-    ByteGrammar,
-    Parsed,
-    fits,
-    select_rule,
-)
-from .cli import (
-    add_grammar_command,
-    add_reglog_command,
-    add_wav_command,
-    address,
-    print_info,
-    run_cli,
-)
-from .codescan import (
-    ChainError,
-    CodePattern,
-    Match,
-    RoutineChain,
-    SiteMatch,
-    SitePattern,
-    find_code_all,
-    find_code_first,
-    code_match_at,
-)
-from .disasm import disassemble, entry_labels, image_after_init
-from .editorio import editor_io
-from .detect import (
-    CellRead,
-    CellWrite,
-    Detection,
-    InitEffects,
-    Jumps,
-    PlayroutineKind,
-    Recognizer,
-    detect_playroutine,
-    init_diff,
-    init_effects,
-    is_jmp_vector,
-    resolve_entry_points,
-    run_init,
-    subtune_selection,
-)
-from .decrunch import native_decrunch
-from .emu import observe_data_access, run_to_rts, set_iomap, wire_mpu
-from .errors import (
-    AudioUnavailable,
-    EmulatorUnavailable,
-    IncompleteComparison,
-    KernalHostError,
-    PackageErrors,
-    SidError,
-    SidFormatError,
-    SidParseError,
-    make_package_errors,
-    reraise_as,
-)
-from .facets import (
-    Facet,
-    FacetRegistry,
-    Finding,
-    Variant,
-    on_off_detector,
-    pattern_detector,
-    probe_detector,
-    reference_detector,
-)
-from .locate import (
-    Located,
-    Rejection,
-    Strategy,
-    locate,
-    variant_facet,
-)
-from .automaton import layout_chains, minimise, number_chains
-from .editor import editor_replay, ram_image, run_editor
-from .formats import (
-    CANONICAL,
-    FormatCommand,
-    SidFormat,
-    discover_formats,
-    find_format,
-    recognize_format,
-    start_subtune,
-)
-from .fixtures import (
-    CsdbFetchError,
-    NativeFixture,
-    SumEntry,
-    add_fixtures_commands,
-    default_native_cache,
-    fetch_csdb,
-    fixture,
-    index_media,
-    load_manifest,
-    make_native_fixtures,
-    manifest_from_cache,
-    read_sums,
-    sums_path,
-    write_manifest,
-)
-from .image import MEM_SIZE, SidImage, load_prefix, parse_prg, require_ram
-from .io import ByteCursor, byte_range, check
-from .kernalhost import KernalHost, sys_addr
-from .loader import (
-    is_ntsc,
-    is_rsid,
-    load_psid,
-    psid_image,
-    psid_speed,
-    psid_songs,
-    speed_cia,
-)
-from .mos6502 import (
-    SidWriteCapturingMemory,
-    called_x_values,
-    follow_jmp,
-    track_x,
-    walk_calls,
-)
-from .notefreq import (
-    NTSC_FREQ_HI,
-    NTSC_FREQ_LO,
-    PAL_FREQ_HI,
-    PAL_FREQ_LO,
-    NoteFreqTable,
-    locate_note_freq,
-)
-from .oracle import (
-    SIDTRACE_IMAGE,
-    EmuPlayer,
-    Entry,
-    ShortTrace,
-    SidtraceRow,
-    SidtraceUnavailable,
-    aligned_match,
-    cached_sidtrace,
-    grid_from_calls,
-    grid_from_writes,
-    handler_sources,
-    play_seconds,
-    play_source,
-    raise_cycles,
-    run_until,
-    read_sidtrace,
-    read_sidwr,
-    register_grid,
-    render_seconds,
-    run_sidtrace,
-    sidtrace_cadence,
-    sidtrace_calls,
-    sidtrace_grid,
-)
-from .player import MemPlayer
-from .poweron import (
-    PSID_DRIVER_CLEARED,
-    place_tune,
-    power_on_ram,
-    psid_init_bank,
-    psid_play_bank,
-    ram_pattern,
-)
-from .provenance import (
-    Insn,
-    Provenance,
-    Step,
-    Write,
-    decode_insn,
-    explain,
-    format_explain,
-    format_watch,
-    trace_frames,
-    watch_grid,
-)
-from .irqhost import InterruptHost, InterruptPlayer, TunePlayer, host_cadence
-from .registers import (
-    PW_HI_REGS,
-    SID_VOICE_OFFSET,
-    SID_VOICES,
-    RegisterStore,
-    attack_decay,
-    cycles_per_frame_for_flags,
-    find_register_stores,
-    sustain_release,
-)
-from .reglog import (
-    DEFAULT_WRITE_SPACING,
-    REGLOG_HEADER,
-    RegWrite,
-    frame_writes,
-    read_reglog,
-    register_writes_from_player,
-    write_reglog,
-)
-from .roms import (
-    BASIC_BOOT,
-    BASIC_RUN,
-    DEFAULT_ROMS,
-    DEFAULT_ROM_MIRROR,
-    KERNAL_BOOT,
-    ROMS,
-    Rom,
-    RomFetchError,
-    apply_roms,
-    default_rom_cache,
-    fetch_rom,
-    resolve_rom,
-    rom_image,
-    roms_available,
-)
-from .relocate import relocate_operands, walk_code
-from .source import Source, read_bytes
-from .variants import (
-    Block,
-    NormInsn,
-    ROW_FIELDS,
-    Signature,
-    build_signature,
-    cluster,
-    diff_signatures,
-    format_diff,
-    nearest_ref,
-    variants,
-)
-from .testing import (
-    DEFAULT_MIRROR,
-    ChecksumMismatch,
-    TuneFetchError,
-    assert_matches,
-    assert_oracle_match,
-    default_cache,
-    default_tune_cache,
-    fetch_archive_member,
-    fetch_disk,
-    fetch_prgs,
-    fetch_tune,
-    fetch_verified,
-    gather_tune_relpaths,
-    make_oracle_fixtures,
-    make_tune_fixtures,
-    oracle_grid,
-    resolve_tune,
-    song_frames,
-    song_length,
-    whole_song,
-)
-from .trace import InitTrace, init_arguments, trace_init, trace_init_argument
-from .whydiff import (
-    Divergence,
-    PyTrace,
-    Side,
-    cpu_history,
-    cpu_side,
-    explain_cell,
-    explain_divergence,
-    explain_state,
-    python_side,
-)
+import ast
+import importlib
+import sys
+import types
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-__version__ = "0.67.1"
+if TYPE_CHECKING:
+    from . import mos6502, notefreq, registers
+    from .d64 import D64File, read_d64
+    from .audio import (
+        default_device,
+        frames_to_seconds,
+        render_player_samples,
+        render_player_wav,
+        render_samples,
+        render_wav,
+        resolve_device,
+        seconds_to_frames,
+    )
+    from .base import BaseSidParser
+    from .cadence import (
+        Cadence,
+        TriggerSource,
+        cadence_from_latch,
+        cadence_info,
+        playroutine_cadence,
+    )
+    from .bytegrammar import (
+        REACH,
+        BitField,
+        BitmapPostLex,
+        ByteGrammar,
+        Parsed,
+        fits,
+        select_rule,
+    )
+    from .cli import (
+        add_grammar_command,
+        add_reglog_command,
+        add_wav_command,
+        address,
+        print_info,
+        run_cli,
+    )
+    from .codescan import (
+        ChainError,
+        CodePattern,
+        Match,
+        RoutineChain,
+        SiteMatch,
+        SitePattern,
+        find_code_all,
+        find_code_first,
+        code_match_at,
+    )
+    from .disasm import disassemble, entry_labels, image_after_init
+    from .editorio import editor_io
+    from .detect import (
+        CellRead,
+        CellWrite,
+        Detection,
+        InitEffects,
+        Jumps,
+        PlayroutineKind,
+        Recognizer,
+        detect_playroutine,
+        init_diff,
+        init_effects,
+        is_jmp_vector,
+        resolve_entry_points,
+        run_init,
+        subtune_selection,
+    )
+    from .decrunch import native_decrunch
+    from .emu import observe_data_access, run_to_rts, set_iomap, wire_mpu
+    from .errors import (
+        AudioUnavailable,
+        EmulatorUnavailable,
+        IncompleteComparison,
+        KernalHostError,
+        PackageErrors,
+        SidError,
+        SidFormatError,
+        SidParseError,
+        make_package_errors,
+        reraise_as,
+    )
+    from .facets import (
+        Facet,
+        FacetRegistry,
+        Finding,
+        Variant,
+        on_off_detector,
+        pattern_detector,
+        probe_detector,
+        reference_detector,
+    )
+    from .locate import (
+        Located,
+        Rejection,
+        Strategy,
+        locate,
+        variant_facet,
+    )
+    from .automaton import layout_chains, minimise, number_chains
+    from .editor import editor_replay, ram_image, run_editor
+    from .formats import (
+        CANONICAL,
+        FormatCommand,
+        SidFormat,
+        discover_formats,
+        find_format,
+        recognize_format,
+        start_subtune,
+    )
+    from .fixtures import (
+        CsdbFetchError,
+        NativeFixture,
+        SumEntry,
+        add_fixtures_commands,
+        default_native_cache,
+        fetch_csdb,
+        fixture,
+        index_media,
+        load_manifest,
+        make_native_fixtures,
+        manifest_from_cache,
+        read_sums,
+        sums_path,
+        write_manifest,
+    )
+    from .image import MEM_SIZE, SidImage, load_prefix, parse_prg, require_ram
+    from .io import ByteCursor, byte_range, check
+    from .kernalhost import KernalHost, sys_addr
+    from .loader import (
+        is_ntsc,
+        is_rsid,
+        load_psid,
+        psid_image,
+        psid_speed,
+        psid_songs,
+        speed_cia,
+    )
+    from .mos6502 import (
+        SidWriteCapturingMemory,
+        called_x_values,
+        follow_jmp,
+        track_x,
+        walk_calls,
+    )
+    from .notefreq import (
+        NTSC_FREQ_HI,
+        NTSC_FREQ_LO,
+        PAL_FREQ_HI,
+        PAL_FREQ_LO,
+        NoteFreqTable,
+        locate_note_freq,
+    )
+    from .oracle import (
+        SIDTRACE_IMAGE,
+        EmuPlayer,
+        Entry,
+        ShortTrace,
+        SidtraceRow,
+        SidtraceUnavailable,
+        aligned_match,
+        cached_sidtrace,
+        grid_from_calls,
+        grid_from_writes,
+        handler_sources,
+        play_seconds,
+        play_source,
+        raise_cycles,
+        run_until,
+        read_sidtrace,
+        read_sidwr,
+        register_grid,
+        render_seconds,
+        run_sidtrace,
+        sidtrace_cadence,
+        sidtrace_calls,
+        sidtrace_grid,
+    )
+    from .player import MemPlayer
+    from .poweron import (
+        PSID_DRIVER_CLEARED,
+        place_tune,
+        power_on_ram,
+        psid_init_bank,
+        psid_play_bank,
+        ram_pattern,
+    )
+    from .provenance import (
+        Insn,
+        Provenance,
+        Step,
+        Write,
+        decode_insn,
+        explain,
+        format_explain,
+        format_watch,
+        trace_frames,
+        watch_grid,
+    )
+    from .irqhost import InterruptHost, InterruptPlayer, TunePlayer, host_cadence
+    from .registers import (
+        PW_HI_REGS,
+        SID_VOICE_OFFSET,
+        SID_VOICES,
+        RegisterStore,
+        attack_decay,
+        cycles_per_frame_for_flags,
+        find_register_stores,
+        sustain_release,
+    )
+    from .reglog import (
+        DEFAULT_WRITE_SPACING,
+        REGLOG_HEADER,
+        RegWrite,
+        frame_writes,
+        read_reglog,
+        register_writes_from_player,
+        write_reglog,
+    )
+    from .slots import add_slots, slot_entries
+    from .roms import (
+        BASIC_BOOT,
+        BASIC_RUN,
+        DEFAULT_ROMS,
+        DEFAULT_ROM_MIRROR,
+        KERNAL_BOOT,
+        ROMS,
+        Rom,
+        RomFetchError,
+        apply_roms,
+        default_rom_cache,
+        fetch_rom,
+        resolve_rom,
+        rom_image,
+        roms_available,
+    )
+    from .relocate import relocate_operands, walk_code
+    from .source import Source, read_bytes
+    from .variants import (
+        Block,
+        NormInsn,
+        ROW_FIELDS,
+        Signature,
+        build_signature,
+        cluster,
+        diff_signatures,
+        format_diff,
+        nearest_ref,
+        variants,
+    )
+    from .testing import (
+        DEFAULT_MIRROR,
+        ChecksumMismatch,
+        TuneFetchError,
+        assert_matches,
+        assert_oracle_match,
+        default_cache,
+        default_tune_cache,
+        fetch_archive_member,
+        fetch_disk,
+        fetch_prgs,
+        fetch_tune,
+        fetch_verified,
+        gather_tune_relpaths,
+        make_oracle_fixtures,
+        make_tune_fixtures,
+        oracle_grid,
+        resolve_tune,
+        song_frames,
+        song_length,
+        whole_song,
+    )
+    from .trace import InitTrace, init_arguments, trace_init, trace_init_argument
+    from .whydiff import (
+        Divergence,
+        PyTrace,
+        Side,
+        cpu_history,
+        cpu_side,
+        explain_cell,
+        explain_divergence,
+        explain_state,
+        python_side,
+    )
+
+__version__ = "0.71.0"
 
 __all__ = [
+    "add_slots",
+    "slot_entries",
     "REACH",
     "BitField",
     "BitmapPostLex",
@@ -555,3 +566,53 @@ __all__ = [
     "python_side",
     "explain_state",
 ]
+
+
+def _exports():
+    """``{name: (module, attr)}`` of the imports under ``TYPE_CHECKING`` above; ``attr``
+    None for a submodule."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    guard = next(n for n in tree.body if isinstance(n, ast.If))
+    out = {}
+    for node in guard.body:
+        for alias in node.names:
+            pair = (node.module, alias.name) if node.module else (alias.name, None)
+            out[alias.asname or alias.name] = pair
+    return out
+
+
+_EXPORTS = _exports()
+#: Functions named like the submodule defining them: the function wins, as it would
+#: had the package imported it.
+_SHADOWED = frozenset(n for n, (m, a) in _EXPORTS.items() if n == m and a)
+
+
+def _load(name):
+    module, attr = _EXPORTS[name]
+    value = importlib.import_module(f".{module}", __name__)
+    return value if attr is None else getattr(value, attr)
+
+
+def __getattr__(name):
+    """Import the submodule that defines ``name`` on first use."""
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = _load(name)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_EXPORTS))
+
+
+class _Package(types.ModuleType):
+    """The package, with :data:`_SHADOWED` names resolving to their functions."""
+
+    def __getattribute__(self, name):
+        if name in _SHADOWED:
+            return _load(name)
+        return super().__getattribute__(name)
+
+
+sys.modules[__name__].__class__ = _Package

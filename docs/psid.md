@@ -52,3 +52,17 @@ The song number and the CIA/raster speed choice reach only init's accumulator, t
 subtune hook in ROM and the driver's I/O timing, not RAM. Outside its own driver's page and
 the vectors pointing into it, the image is the RAM `irqhost` boots a tune on
 (`tests/test_psid_boot.py`).
+
+## Slot table entries
+
+`pysidtracker.slots` reads the run of `JMP abs` slots many players start with at their load
+address (init, play, stop, sound effects, volume) as dejennings entries of kind `slot`. It
+imports only numpy and vagrant-moses, and the package imports its other modules on first use.
+
+- `slot_entries(mem, load, loaded=None, most=16) -> {address: "slot"}`: the run at `load` of
+  the 64 KiB `mem`, ascending. It ends at a byte that is not `JMP`, a slot not wholly loaded
+  (`loaded`, bool [65536], default all) or past `$FFFF`, a slot whose target is not loaded,
+  or after `most` slots.
+- `add_slots(img, most=None) -> img`: adds them to a dejennings `Image` at
+  `img.header["load"]`, each with `psid_iomap`'s `$01` unless the image has a port for it; an
+  entry the image already holds (init, play) keeps its kind.

@@ -75,10 +75,22 @@ def _targets(node: ast.AST) -> List[str]:
     return [t.id for t in targets if isinstance(t, ast.Name)]
 
 
+def _top_level(tree: ast.Module) -> List[ast.stmt]:
+    """Module-level statements, with those under ``if TYPE_CHECKING:`` in its place."""
+    out: List[ast.stmt] = []
+    for node in tree.body:
+        test = getattr(node, "test", None)
+        if isinstance(node, ast.If) and getattr(test, "id", None) == "TYPE_CHECKING":
+            out.extend(node.body)
+        else:
+            out.append(node)
+    return out
+
+
 def _definitions(tree: ast.Module, is_init: bool) -> List[Tuple[str, int]]:
     """Module-level ``(name, line)`` definitions (plus ``__init__`` re-exports)."""
     found: List[Tuple[str, int]] = []
-    for node in tree.body:
+    for node in _top_level(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             found.append((node.name, node.lineno))
         elif is_init and isinstance(node, ast.ImportFrom):
@@ -92,14 +104,17 @@ def _definitions(tree: ast.Module, is_init: bool) -> List[Tuple[str, int]]:
     ]
 
 
-def _read_names(tree: ast.Module) -> Set[str]:
-    """Every identifier a module reads, calls, accesses or imports by name."""
+def _read_names(tree: ast.Module, imports: bool = True) -> Set[str]:
+    """Every identifier a module reads, calls, accesses or (with ``imports``) imports by
+    name: an ``__init__`` re-export is defined by its import, not used by it."""
     names: Set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             names.add(node.id)
         elif isinstance(node, ast.Attribute):
             names.add(node.attr)
+        elif not imports:
+            continue
         elif isinstance(node, ast.ImportFrom):
             names.update(a.name for a in node.names)
         elif isinstance(node, ast.Import):
@@ -124,14 +139,14 @@ def unused_symbols(
         tree = trees.get(path)
         if tree is None:
             continue
-        for name, line in _definitions(tree, path.name == "__init__.py"):
+        is_init = path.name == "__init__.py"
+        own = _read_names(tree, imports=not is_init)
+        for name, line in _definitions(tree, is_init):
             if name in skip or name.startswith("test_"):
                 continue
-            used = any(name in names for p, names in reads.items() if p != path)
-            # A read in its own module counts, except for re-exports (which are
-            # defined by an import, not used by one).
-            if not used and path.name != "__init__.py":
-                used = name in reads.get(path, set())
+            used = name in own or any(
+                name in names for p, names in reads.items() if p != path
+            )
             if not used:
                 problems.append(f"{path}:{line}: unused symbol {name!r}")
     return problems
@@ -165,7 +180,7 @@ def _qualified_names(package: Path) -> Set[str]:
         parts = rel[:-1] if rel[-1] == "__init__" else rel
         module = ".".join((root, *parts))
         names.add(module)
-        for node in tree.body:
+        for node in _top_level(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 names.add(f"{module}.{node.name}")
             elif isinstance(node, ast.ClassDef):

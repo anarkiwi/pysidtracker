@@ -53,7 +53,23 @@ def test_unresolved_references(tmp_path):
 
 
 def test_run_lint_raises_on_problems(tmp_path, capsys):
-    pkg = _project(tmp_path, pkg_S___init___D_py="UNUSED = 1\n")
+    pkg = _project(
+        tmp_path,
+        pkg_S___init___D_py="""
+            from typing import TYPE_CHECKING
+
+            if TYPE_CHECKING:
+                from .core import DEAD, used
+
+            UNUSED = 1
+            _TABLE = {"used": "core"}
+
+
+            def __getattr__(name):
+                return _TABLE[name]
+            """,
+        pkg_S_core_D_py="DEAD = 1\n\n\ndef used():\n    return used\n",
+    )
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -61,7 +77,9 @@ def test_run_lint_raises_on_problems(tmp_path, capsys):
     args = parser.parse_args([pkg, "--tests", "none", "--docs", "none"])
     with pytest.raises(SidError):
         run_lint(args)
-    assert "UNUSED" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "'UNUSED'" in out and "'DEAD'" in out
+    assert "'used'" not in out and "_TABLE" not in out and "TYPE_CHECKING" not in out
 
 
 # Public API kept for downstream format packages (nothing in-repo reads them).

@@ -4,7 +4,8 @@ import io
 
 import pytest
 
-from pysidtracker import BaseSidParser, PlayroutineKind, SidParseError, read_bytes
+from pysidtracker import PlayroutineKind, SidParseError, read_bytes
+from pysidtracker.base import BaseSidParser
 
 from .helpers import build_psid
 

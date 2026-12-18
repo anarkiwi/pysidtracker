@@ -228,3 +228,8 @@ def fake_sidtrace(cycles_per_call, renders, *, cap=None):
         return Path(out_path)
 
     return run
+
+
+def jmps(*targets):
+    """``JMP abs`` to each of ``targets``, in order."""
+    return b"".join(bytes([0x4C, t & 0xFF, t >> 8]) for t in targets)
