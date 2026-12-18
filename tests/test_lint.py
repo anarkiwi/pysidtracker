@@ -53,7 +53,23 @@ def test_unresolved_references(tmp_path):
 
 
 def test_run_lint_raises_on_problems(tmp_path, capsys):
-    pkg = _project(tmp_path, pkg_S___init___D_py="UNUSED = 1\n")
+    pkg = _project(
+        tmp_path,
+        pkg_S___init___D_py="""
+            from typing import TYPE_CHECKING
+
+            if TYPE_CHECKING:
+                from .core import DEAD, used
+
+            UNUSED = 1
+            _TABLE = {"used": "core"}
+
+
+            def __getattr__(name):
+                return _TABLE[name]
+            """,
+        pkg_S_core_D_py="DEAD = 1\n\n\ndef used():\n    return used\n",
+    )
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -61,7 +77,9 @@ def test_run_lint_raises_on_problems(tmp_path, capsys):
     args = parser.parse_args([pkg, "--tests", "none", "--docs", "none"])
     with pytest.raises(SidError):
         run_lint(args)
-    assert "UNUSED" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "'UNUSED'" in out and "'DEAD'" in out
+    assert "'used'" not in out and "_TABLE" not in out and "TYPE_CHECKING" not in out
 
 
 # Public API kept for downstream format packages (nothing in-repo reads them).
@@ -114,26 +132,3 @@ def test_truncated_comparisons(tmp_path):
     lines = [p.split(":")[1] for p in _check(tmp_path)]
     assert lines == ["9", "10", "11", "12", "13", "14", "15", "16"]
     assert all("not the whole song" in p for p in _check(tmp_path))
-
-
-def test_type_checking_reexports(tmp_path):
-    _project(
-        tmp_path,
-        pkg_S___init___D_py='''
-            """Exports :func:`pkg.used` and :func:`pkg.dead`."""
-            from typing import TYPE_CHECKING
-
-            if TYPE_CHECKING:
-                from .core import dead, used
-
-            _TABLE = {"used": "core"}
-
-
-            def __getattr__(name):
-                return _TABLE[name]
-            ''',
-        pkg_S_core_D_py="def used():\n    pass\n\n\ndef dead():\n    pass\n",
-        tests_S_test_x_D_py="from pkg import used\n",
-    )
-    out = _check(tmp_path)
-    assert [p.split(": ", 1)[1] for p in out] == ["unused symbol 'dead'"]

@@ -22,7 +22,34 @@ def _image(load, data, init=None):
     return img
 
 
-def test_three_slots_and_init_keeps_kind():
+def _top(load, data):
+    mem = np.zeros(0x10000, dtype=np.uint8)
+    mem[load : load + len(data)] = np.frombuffer(data, dtype=np.uint8)
+    return mem
+
+
+@pytest.mark.usefixtures("one_engine")
+def test_slot_entries_where_the_run_ends():
+    loaded = [
+        ("stub-first", bytes([0xEA]) + jmps(0x1000), []),
+        ("gap", jmps(0x1000) + bytes([0xEA] * 3) + jmps(0x1000), [0x1000]),
+        ("target-unloaded", jmps(0x1000, 0x4000), [0x1000]),
+        ("slot-cut-off", jmps(0x1000) + bytes([0x4C, 0x00]), [0x1000]),
+    ]
+    for name, data, want in loaded:
+        img = _image(0x1000, data)
+        assert list(slot_entries(img.mem, 0x1000, img.loaded())) == want, name
+    run = _top(0x1000, jmps(*[0x1000] * 20))
+    assert len(slot_entries(run, 0x1000)) == 16
+    assert len(slot_entries(run, 0x1000, most=2)) == 2
+    top = _top(0xFFFA, jmps(0xFFFA, 0xFFFA))
+    top[0:3] = np.frombuffer(jmps(0x0000), dtype=np.uint8)
+    for load, want in ((0xFFFD, [0xFFFD]), (0xFFFE, []), (0xFFFF, [])):
+        assert list(slot_entries(top, load)) == want, hex(load)
+
+
+@pytest.mark.usefixtures("one_engine")
+def test_add_slots_keeps_kinds_and_banks():
     data = jmps(0x1009, 0x100A, 0x100B) + bytes([0x60] * 3)
     img = _image(0x1000, data, init=0x1000)
     assert add_slots(img) is img
@@ -32,36 +59,7 @@ def test_three_slots_and_init_keeps_kind():
     assert high.ports[0xE000] == psid_iomap(0xE000) == 0x35
 
 
-@pytest.mark.parametrize(
-    "data, want",
-    [
-        (bytes([0xEA]) + jmps(0x1000), []),
-        (jmps(0x1000) + bytes([0xEA] * 3) + jmps(0x1000), [0x1000]),
-        (jmps(0x1000, 0x4000), [0x1000]),
-        (jmps(0x1000) + bytes([0x4C, 0x00]), [0x1000]),
-    ],
-    ids=["stub-first", "gap", "target-unloaded", "slot-cut-off"],
-)
-def test_run_ends(data, want):
-    img = _image(0x1000, data)
-    assert list(slot_entries(img.mem, 0x1000, img.loaded())) == want
-
-
-def test_most_bounds_the_run():
-    mem = np.zeros(0x10000, dtype=np.uint8)
-    mem[0x1000 : 0x1000 + 60] = np.frombuffer(jmps(*[0x1000] * 20), dtype=np.uint8)
-    assert len(slot_entries(mem, 0x1000)) == 16
-    assert len(slot_entries(mem, 0x1000, most=2)) == 2
-
-
-@pytest.mark.parametrize("load, want", [(0xFFFD, [0xFFFD]), (0xFFFE, []), (0xFFFF, [])])
-def test_never_crosses_ffff(load, want):
-    mem = np.zeros(0x10000, dtype=np.uint8)
-    mem[0xFFFA:] = np.frombuffer(jmps(0xFFFA, 0xFFFA), dtype=np.uint8)
-    mem[0x0000:3] = np.frombuffer(jmps(0x0000), dtype=np.uint8)
-    assert list(slot_entries(mem, load)) == want
-
-
+@pytest.mark.usefixtures("one_engine")
 @pytest.mark.strain_exempt(reason="checks the import graph of a fresh interpreter")
 def test_slots_import_is_light():
     heavy = ("z3", "lark", "scipy", "networkx", "cloudchaymber", "dejennings")
@@ -75,6 +73,7 @@ def test_slots_import_is_light():
     assert out.stdout.strip() == "[]"
 
 
+@pytest.mark.usefixtures("one_engine")
 def test_package_attributes_resolve_lazily():
     assert pysidtracker.slot_entries is slot_entries
     assert "SidImage" in dir(pysidtracker)
