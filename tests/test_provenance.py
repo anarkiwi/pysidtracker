@@ -56,6 +56,7 @@ def _decode(ops, x=0, y=0, pc=0x10, seed=()):
 # --- addressing decode ------------------------------------------------------
 
 
+@pytest.mark.usefixtures("one_engine")
 def test_decode_addressing_and_written_regs():
     rows = [  # ops, x, y, seed, (base, effective, index)
         ((0xB5, 0xF0, 0xEA), 0x20, 0, (), (0xF0, 0x10, "X")),  # LDA zp,X wraps
