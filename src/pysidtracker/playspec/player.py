@@ -12,11 +12,11 @@ is playing only its own code and ``SidParseError`` is raised.
 
 from __future__ import annotations
 
-import struct
 from collections import Counter
 from typing import Callable, Collection, Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from pypsid import write_psid
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import banking
 from vagrant_moses.memmap import SID_BASE
@@ -53,15 +53,12 @@ MIN_RAISES = 3
 _CPU_FIELDS = ("pc", "sp", "a", "x", "y", "p", "processorCycles")
 _FLAGS = {"c": 0x01, "z": 0x02, "i": 0x04, "d": 0x08, "v": 0x40, "n": 0x80}
 Binder = Callable[[bytes, int], Union[dict, Tuple[Spec, dict]]]
-_HEADER = 0x7C
 
 
 def _container(image: bytes, load: int, init: int, psid: bool) -> bytes:
     """A play-address-0 PSID (RSID if not ``psid``) container around ``image``."""
-    head = bytearray(_HEADER)
-    head[0:4] = b"PSID" if psid else b"RSID"
-    struct.pack_into(">HHHHHHHI", head, 4, 2, _HEADER, load, init, 0, 1, 1, 0)
-    return bytes(head) + bytes(image)
+    kind = "PSID" if psid else "RSID"
+    return write_psid(load=load, init=init, play=0, image=bytes(image), kind=kind)
 
 
 class NativeEscape(Exception):

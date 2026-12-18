@@ -12,6 +12,8 @@ from types import SimpleNamespace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 import numpy as np
+from cloudchaymber.isa import OPCODES
+from cloudchaymber.opcodes import INDEX_REG, MEM_MODES, addresses
 from dejennings import insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
@@ -59,8 +61,6 @@ _XFER_SRC: Dict[str, str] = {"TXA": "X", "TYA": "Y", "TAX": "A", "TAY": "A"}
 _INPLACE_A: FrozenSet[str] = frozenset(("ASL", "LSR", "ROL", "ROR"))
 _STORE_SRC: Dict[str, str] = {"STA": "A", "STX": "X", "STY": "Y"}
 
-_IDX_X: FrozenSet[str] = frozenset(("zpx", "absx"))
-_IDX_Y: FrozenSet[str] = frozenset(("zpy", "absy"))
 
 _DEFAULT_MAX_DEPTH = 8
 _DEFAULT_MAX_CYCLES = 8_000_000
@@ -158,35 +158,21 @@ class Provenance:
 def _operand(
     pc: int, mode: str, mpu, mem
 ) -> Tuple[Optional[int], Optional[int], Optional[int], Optional[str], Optional[int]]:
-    """``(imm, base, effective, index, index_value)`` of the instruction at ``pc``."""
-    x, y = mpu.x, mpu.y
+    """``(imm, base, effective, index, index_value)`` of the instruction at ``pc``:
+    ``effective`` is cloudchaymber's data address, or a ``JMP``/``JSR`` target."""
     if mode == "imm":
         return mem[pc + 1] & 0xFF, None, None, None, None
-    if mode == "zp":
-        addr = mem[pc + 1] & 0xFF
-        return None, addr, addr, None, None
-    if mode in _IDX_X:
-        base = (mem[pc + 1] | (mem[pc + 2] << 8)) & 0xFFFF
-        if mode == "zpx":
-            base &= 0xFF
-        return None, base, (base + x) & 0xFFFF, "X", x
-    if mode in _IDX_Y:
-        base = (mem[pc + 1] | (mem[pc + 2] << 8)) & 0xFFFF
-        if mode == "zpy":
-            base &= 0xFF
-        return None, base, (base + y) & 0xFFFF, "Y", y
-    if mode == "abs":
-        addr = (mem[pc + 1] | (mem[pc + 2] << 8)) & 0xFFFF
-        return None, addr, addr, None, None
-    if mode == "indx":
-        pointer = (mem[pc + 1] | (mem[pc + 2] << 8)) & 0xFFFF
-        lo_addr = (pointer + x) & 0xFFFF
-        return None, pointer, mem[lo_addr] | (mem[lo_addr + 1] << 8), "X", x
-    if mode == "indy":
-        pointer = (mem[pc + 1] | (mem[pc + 2] << 8)) & 0xFFFF
-        effective = (mem[pointer] | (mem[pointer + 1] << 8)) + y
-        return None, pointer, effective & 0xFFFF, "Y", y
-    return None, None, None, None, None
+    if mode not in MEM_MODES:
+        return None, None, None, None, None
+    base = mem[pc + 1] & 0xFF
+    if mode[:3] == "abs":
+        base |= (mem[pc + 2] & 0xFF) << 8
+    data = addresses(mem, pc, mpu.x, mpu.y, mpu.sp, mpu.a)["data"]
+    effective = data[0] if data else base
+    reg_ = "X" if mode == "indx" else "-XY"[INDEX_REG.get(mode, 0)]
+    if reg_ == "-":
+        return None, base, effective, None, None
+    return None, base, effective, reg_, mpu.x if reg_ == "X" else mpu.y
 
 
 def _mpu(memory: Optional[bytearray] = None):
@@ -206,8 +192,6 @@ def decode_insn(pc: int, mpu, mem) -> Insn:
     state and classifies the registers it leaves defined; requires ``jennings``.
     """
     opcode = mem[pc] & 0xFF
-    from cloudchaymber.isa import OPCODES
-
     mnemonic, mode = OPCODES[opcode]
     imm, base, effective, index, index_value = _operand(pc, mode, mpu, mem)
     return Insn(
@@ -322,7 +306,7 @@ class _PlaycallTracer:
 
     def _run_native(self, play, max_cycles):
         """:meth:`run` from one traced native call: the decode sees the memory and the
-        index registers as they stood before each instruction, rebuilt from the
+        registers as they stood before each instruction, rebuilt from the
         recorded stores and the registers each instruction left."""
         mpu = self._mpu
         stores: List[Tuple[int, int, int]] = []
@@ -331,20 +315,22 @@ class _PlaycallTracer:
             mpu, on_write=lambda a, v: stores.append((mpu.steps - base[0], a, v))
         )
         replica = bytearray(self._subject)
-        x, y = mpu.x, mpu.y
+        regs = mpu.a, mpu.x, mpu.y, mpu.sp
         start = mpu.processorCycles
         self._captures = []
         trace = mpu.run_to_rts_traced(play, 0, max_cycles, regs=True)
         unobserve_data_access(mpu)
         insns: List[Insn] = []
         at = 0
-        after = zip(*(np.asarray(c).tolist() for c in (trace.x, trace.y)))
+        cols = (trace.a, trace.x, trace.y, trace.sp)
+        after = zip(*(np.asarray(c).tolist() for c in cols))
         for i, pc in enumerate(np.asarray(trace.pc).tolist()):
             while at < len(stores) and stores[at][0] < i:
                 replica[stores[at][1]] = stores[at][2]
                 at += 1
-            insns.append(decode_insn(pc, SimpleNamespace(x=x, y=y), replica))
-            x, y = next(after)
+            state = SimpleNamespace(**dict(zip(("a", "x", "y", "sp"), regs)))
+            insns.append(decode_insn(pc, state, replica))
+            regs = next(after)
         writes = [(pc, r, v, c - start) for pc, r, v, c in self._captures]
         return insns, writes
 

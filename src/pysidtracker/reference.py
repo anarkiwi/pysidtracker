@@ -26,45 +26,24 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from cloudchaymber.flow.graph import LEN
+from cloudchaymber.isa import OPCODES
+
 from .codescan import CodeBuffer, CodePattern, find_code_all
 from .image import SidImage
 
-# Absolute STY/STA/STX and read-modify-write opcodes: they can rewrite code.
+_ZERO_PAGE = frozenset(("zp", "zpx", "zpy", "indx", "indy"))
+_REWRITERS = frozenset(("STA", "STX", "STY", "ASL", "LSR", "ROL", "ROR", "INC", "DEC"))
+#: Absolute stores and read-modify-writes: the opcodes that can rewrite code.
 _ABS_STORES = frozenset(
-    {0x8C, 0x8D, 0x8E, 0x99, 0x9D}
-    | {0x0E, 0x1E, 0x2E, 0x3E, 0x4E, 0x5E, 0x6E, 0x7E}
-    | {0xCE, 0xDE, 0xEE, 0xFE}
+    op
+    for op, (mnemonic, mode) in OPCODES.items()
+    if mnemonic in _REWRITERS and mode[:3] == "abs"
 )
 
 
-def opcode_length(opcode: int) -> int:
-    """Instruction length in bytes (NMOS illegal opcodes included)."""
-    low = opcode & 0x0F
-    if opcode == 0x20 or low >= 0x0C:
-        return 3
-    if low in (0x09, 0x0B) and opcode & 0x10:
-        return 3
-    if low in (0x08, 0x0A) or opcode in (0x00, 0x40, 0x60):
-        return 1
-    if low == 0x02 and opcode not in (0x82, 0xA2, 0xC2, 0xE2):
-        return 1
-    return 2
-
-
-def _is_absolute(opcode: int) -> bool:
-    return opcode_length(opcode) == 3
-
-
 def _is_zero_page(opcode: int) -> bool:
-    if opcode_length(opcode) != 2:
-        return False
-    low = opcode & 0x0F
-    # branches (xx10 pattern), immediates (x9, 80/82/89/C2/E2/A0/A2/C0/E0, xB).
-    if low == 0x00 and opcode & 0x10:
-        return False
-    if low == 0x09 or low == 0x0B or opcode in (0x80, 0x82, 0xA0, 0xA2, 0xC0, 0xE0):
-        return False
-    return opcode not in (0xC2, 0xE2)
+    return OPCODES[opcode][1] in _ZERO_PAGE
 
 
 @dataclass(frozen=True)
@@ -108,7 +87,7 @@ class Reference:
             if self._in_data(pos):
                 pos += 1
                 continue
-            length = min(opcode_length(self.code[pos]), len(self.code) - pos)
+            length = min(int(LEN[self.code[pos]]), len(self.code) - pos)
             out.append((pos, length))
             pos += length
         return out
@@ -121,7 +100,7 @@ class Reference:
         """
         out: List[Tuple[int, int]] = []
         for pos, length in self.instructions():
-            if length == 3 and _is_absolute(self.code[pos]):
+            if length == 3:
                 target = self.code[pos + 1] | (self.code[pos + 2] << 8)
                 if self.org <= target < self.end:
                     out.append((pos + 1, target - self.org))
@@ -147,7 +126,7 @@ class Reference:
             wild.update(range(lo, hi))
         for pos, length in self.instructions():
             opcode = self.code[pos]
-            if length == 3 and _is_absolute(opcode):
+            if length == 3:
                 target = self.code[pos + 1] | (self.code[pos + 2] << 8)
                 if self.org <= target < self.end:
                     wild.update((pos + 1, pos + 2))

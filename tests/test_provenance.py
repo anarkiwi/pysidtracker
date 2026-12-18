@@ -84,6 +84,20 @@ def test_decode_indirect_indexed():
     assert ins.mnemonic == "LDA" and ins.index == "Y" and ins.effective == 0x1205
 
 
+@pytest.mark.parametrize(
+    "ops,x,y,seed,base,eff",
+    [
+        (bytes((0xB5, 0xF0, 0xEA)), 0x20, 0, (), 0xF0, 0x10),  # LDA $F0,X wraps
+        (bytes((0xB1, 0x20, 0xEA)), 0, 5, ((0x20, 0x00), (0x21, 0x12)), 0x20, 0x1205),
+        (bytes((0xA1, 0x20, 0xEA)), 2, 0, ((0x22, 0x11), (0x23, 0x22)), 0x20, 0x2211),
+    ],
+    ids=["zpx-wraps", "indy-next-byte", "indx-next-byte"],
+)
+def test_decode_zero_page_operand_is_one_byte(ops, x, y, seed, base, eff):
+    ins = _decode(ops, x=x, y=y, seed=seed)
+    assert (ins.base, ins.effective) == (base, eff)
+
+
 def test_written_regs_classification():
     assert _decode(bytes((0xA5, 0x00))).writes == frozenset({"A"})  # LDA zp
     assert _decode(bytes((0xA6, 0x00))).writes == frozenset({"X"})  # LDX zp
