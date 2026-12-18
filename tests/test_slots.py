@@ -24,19 +24,12 @@ def _image(load, data, init=None):
 
 def test_three_slots_and_init_keeps_kind():
     data = jmps(0x1009, 0x100A, 0x100B) + bytes([0x60] * 3)
-    img = add_slots(_image(0x1000, data, init=0x1000))
+    img = _image(0x1000, data, init=0x1000)
+    assert add_slots(img) is img
     assert img.entries == {0x1000: "init", 0x1003: "slot", 0x1006: "slot"}
     assert img.ports == {0x1000: 0x30, 0x1003: 0x37, 0x1006: 0x37}
-
-
-def test_add_slots_returns_same_image():
-    img = _image(0x1000, jmps(0x1000))
-    assert add_slots(img) is img
-
-
-def test_port_follows_driver_banking():
-    img = add_slots(_image(0xE000, jmps(0xE000)))
-    assert img.ports[0xE000] == psid_iomap(0xE000) == 0x35
+    high = add_slots(_image(0xE000, jmps(0xE000)))
+    assert high.ports[0xE000] == psid_iomap(0xE000) == 0x35
 
 
 @pytest.mark.parametrize(

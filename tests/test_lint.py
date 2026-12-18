@@ -114,3 +114,26 @@ def test_truncated_comparisons(tmp_path):
     lines = [p.split(":")[1] for p in _check(tmp_path)]
     assert lines == ["9", "10", "11", "12", "13", "14", "15", "16"]
     assert all("not the whole song" in p for p in _check(tmp_path))
+
+
+def test_type_checking_reexports(tmp_path):
+    _project(
+        tmp_path,
+        pkg_S___init___D_py='''
+            """Exports :func:`pkg.used` and :func:`pkg.dead`."""
+            from typing import TYPE_CHECKING
+
+            if TYPE_CHECKING:
+                from .core import dead, used
+
+            _TABLE = {"used": "core"}
+
+
+            def __getattr__(name):
+                return _TABLE[name]
+            ''',
+        pkg_S_core_D_py="def used():\n    pass\n\n\ndef dead():\n    pass\n",
+        tests_S_test_x_D_py="from pkg import used\n",
+    )
+    out = _check(tmp_path)
+    assert [p.split(": ", 1)[1] for p in out] == ["unused symbol 'dead'"]
