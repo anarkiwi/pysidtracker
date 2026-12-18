@@ -62,6 +62,7 @@ def test_never_crosses_ffff(load, want):
     assert list(slot_entries(mem, load)) == want
 
 
+@pytest.mark.strain_exempt(reason="checks the import graph of a fresh interpreter")
 def test_slots_import_is_light():
     heavy = ("z3", "lark", "scipy", "networkx", "cloudchaymber", "dejennings")
     code = (
