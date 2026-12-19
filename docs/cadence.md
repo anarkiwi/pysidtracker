@@ -144,4 +144,6 @@ calls:
   latches set by init (multispeed included) and NMI timers all count. A PAL
   raster song plays one call per PAL frame, about 50.12 a second rather than 50.
 - `song_calls(tune, song, lengths)` is `ceil(seconds * calls_per_second)`, or
-  `None` when `lengths` lacks the file's MD5 or that song.
+  `None` when `lengths` lacks the file's MD5 or that song; a `song` outside the
+  header's songs raises `ValueError`. `song_calls_all(tune, lengths)` is
+  `{song: calls}` for every listed song, or `None` when the MD5 is unlisted.

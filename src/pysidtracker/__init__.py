@@ -250,7 +250,12 @@ if TYPE_CHECKING:
         roms_available,
     )
     from .relocate import relocate_operands, walk_code
-    from .songlength import calls_per_second, read_songlengths, song_calls
+    from .songlength import (
+        calls_per_second,
+        read_songlengths,
+        song_calls,
+        song_calls_all,
+    )
     from .source import Source, read_bytes
     from .variants import (
         Block,
@@ -299,7 +304,7 @@ if TYPE_CHECKING:
         python_side,
     )
 
-__version__ = "0.74.0"
+__version__ = "0.75.0"
 
 __all__ = [
     "add_slots",
@@ -558,6 +563,7 @@ __all__ = [
     "calls_per_second",
     "read_songlengths",
     "song_calls",
+    "song_calls_all",
     "song_frames",
     "song_length",
     "whole_song",
