@@ -13,8 +13,8 @@ from pysidtracker.playspec.ir import K, Op, Rd, V
 from .test_playspec_native import run_both
 from .test_playspec_outorder import BIND, HEAD, ORDER, play
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the shape and the writes of reordered procs, which coverage cannot see"
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value", reason="asserts the shape and the writes of reordered procs"
 )
 
 PROCS = HEAD + """cell tmp: u8 @ L.w + 12;
@@ -86,6 +86,7 @@ def fixture_procs():
     return original, O.reorder(original, ORDER)
 
 
+@ASSERTS
 def test_a_proc_with_several_call_sites_stays_a_call(procs, monkeypatch):
     original, result = procs
     assert len(result.program.procs) == 6 and len(calls(result.program.body)) == 12
@@ -95,6 +96,7 @@ def test_a_proc_with_several_call_sites_stays_a_call(procs, monkeypatch):
     assert O.inline(original.body, original.procs) != result.program.body
 
 
+@ASSERTS
 def test_outlined_is_what_a_call_is_smaller_than():
     one = [("set", "a", K(1, 8)), ("set", "b", K(1, 8))]
     procs = {"p": one, "q": [("call", "p")] + one, "r": one[:1]}
@@ -106,6 +108,10 @@ def test_outlined_is_what_a_call_is_smaller_than():
     assert O.outlined([("call", "q")] * 3, stop) == frozenset()
 
 
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the reordered program's writes equal to the original's",
+)
 def test_the_result_plays_the_original_writes_in_order(procs):
     original, result = procs
     mem = memory_of()
@@ -117,6 +123,7 @@ def test_the_result_plays_the_original_writes_in_order(procs):
         assert run_both(result.program, bytearray(mem), 6) is None
 
 
+@ASSERTS
 def test_a_value_read_before_a_call_is_not_forwarded_past_what_it_changes(procs):
     original, result = procs
     mem = memory_of(11)
@@ -126,6 +133,7 @@ def test_a_value_read_before_a_call_is_not_forwarded_past_what_it_changes(procs)
     assert any(effect(s).stores for s in calls(result.program.body))
 
 
+@ASSERTS
 def test_the_result_is_proved_and_checked(procs):
     original, result = procs
     assert O.check(original, result) is None
@@ -133,6 +141,7 @@ def test_the_result_is_proved_and_checked(procs):
     assert proof.holds and proof.open == []
 
 
+@ASSERTS
 def test_a_wrong_proc_is_found(procs):
     original, result = procs
     pid = next(iter(result.program.procs))
@@ -158,6 +167,7 @@ def test_emitted_procs_elaborate_to_the_same_program(procs):
     assert text.count("proc ") == len(back.procs) - 1
 
 
+@ASSERTS
 def test_variables_shared_with_a_proc_are_declared_by_the_body():
     body = [("call", "p"), ("set", "y", V("x", 8)), ("set", "z", V("w", 8))]
     procs = {"p": [("set", "x", K(1, 8)), ("set", "v", V("w", 8))]}
@@ -167,6 +177,7 @@ def test_variables_shared_with_a_proc_are_declared_by_the_body():
     assert O.shared(body, procs) == {"x", "w"}
 
 
+@ASSERTS
 def test_dead_work_in_a_proc_is_removed_and_an_empty_proc_is_not_called():
     procs = {
         "p": [("set", "a", K(1, 8)), ("set", "b", K(2, 8))],
@@ -203,6 +214,7 @@ def test_shared_subexpressions_are_computed_once_until_a_store_changes_them():
     assert outproof.prove(original, ORDER, timeout_ms=20_000).holds
 
 
+@ASSERTS
 def test_shared_expressions_pick_what_repays_a_variable():
     word = Op("add", 8, (Rd(K(0x10, 16)), K(1, 8)))
     big = Op("add", 8, (Op("add", 8, (word, Rd(Op("zext", 16, (V("i", 8),))))), word))

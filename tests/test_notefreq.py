@@ -16,7 +16,9 @@ from pysidtracker.notefreq import is_octave_ramp
 from .helpers import build_prg
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the lengths of the note-frequency tables"
+)
 def test_table_lengths():
     for table in (PAL_FREQ_LO, PAL_FREQ_HI, NTSC_FREQ_LO, NTSC_FREQ_HI):
         assert len(table) == 96

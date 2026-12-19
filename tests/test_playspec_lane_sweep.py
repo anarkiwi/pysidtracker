@@ -52,7 +52,6 @@ def play(text, frames=6):
     return seen
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 @pytest.mark.parametrize("where", WORDS)
 @pytest.mark.parametrize(
     "lane,words",
@@ -66,7 +65,6 @@ def test_a_sweep_moves_one_byte_of_a_word_and_carries_nowhere(where, lane, words
     assert play(text) == words
 
 
-@pytest.mark.strain_exempt(reason="the same coverage under each backend fixture")
 def test_a_swept_lane_is_emitted_and_a_missing_high_byte_refused():
     text = SPEC.replace("WORD", WORDS["cell"]).replace("LANE", "hi")
     program = elaborate(parse(text), {"tab": 0x2000})

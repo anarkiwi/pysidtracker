@@ -12,10 +12,6 @@ from pysidtracker.playspec import elaborate, parse
 
 from .test_playspec_events import frames
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the values, diagnostics and equalities of the object semantics, which coverage cannot see"
-)
-
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "events"
 
 
@@ -54,6 +50,10 @@ schedule { clock; }
 
 
 @pytest.mark.parametrize("speed", [0, 1, 2, 5, 127])
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the tempo counter equal to the hand-written countdown",
+)
 def test_the_tempo_countdown_is_the_hand_written_one(speed):
     binding = {"w": 0x40}
     memory = {0x40: [speed, speed, 0]}
@@ -130,6 +130,10 @@ def pulse_table(rng):
 
 
 @pytest.mark.parametrize("seed", range(12))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the table cursor equal to the hand-written pulse loop",
+)
 def test_a_pulse_table_table_cursor_is_the_hand_written_loop(seed):
     rng = random.Random(seed)
     binding = {"tab": 0x2000}
@@ -197,6 +201,10 @@ def pattern(rng):
 
 
 @pytest.mark.parametrize("seed", range(8))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the cursors equal to the hand-written stream reads",
+)
 def test_orderlist_and_pattern_cursors_are_the_hand_written_stream_reads(seed):
     rng = random.Random(seed)
     binding = {"w": 0x40, "orderlist": 0x2800, "ptn_lo": 0x2900, "ptn_hi": 0x2910}
@@ -212,6 +220,10 @@ def test_orderlist_and_pattern_cursors_are_the_hand_written_stream_reads(seed):
     assert len({row[1] for row in rewritten}) == 3
 
 
+@pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts the example's writes and the proof around its table cursors",
+)
 def test_the_pulse_and_filter_example_plays_and_is_proved_around_its_table_cursors():
     binding = {"w": 0x40, "pulse_table": 0x2000, "filter_table": 0x2100}
     prog = example("pulse-filter", **binding)

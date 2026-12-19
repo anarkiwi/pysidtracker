@@ -15,8 +15,10 @@ PLACES = [
 ]
 
 
-@pytest.mark.strain_exempt(reason="the same coverage under each backend fixture")
 @pytest.mark.parametrize("word", [*SOFT, "match"])
+@pytest.mark.strain_exempt(
+    kind="value", reason="asserts every declaration keyword stays a name in every place"
+)
 def test_a_declaration_keyword_is_a_cell_proc_let_or_state_name(word):
     for place in PLACES:
         text = place.replace("W", word) + " schedule { m; }"

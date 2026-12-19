@@ -15,8 +15,8 @@ from pysidtracker.playspec.emit import emit, isomorphic
 from .test_playspec_events import build, frames, rejects
 from .test_playspec_native import run_both, table_memory
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the values, diagnostics and equalities of the construct semantics"
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value", reason="asserts the frame-by-frame values of each construct"
 )
 
 
@@ -109,6 +109,10 @@ schedule { m; }
 
 
 @pytest.mark.parametrize("seed", range(8))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds named bit fields equal to the hand-written masks and shifts",
+)
 def test_named_bit_fields_are_the_masks_and_shifts_they_abbreviate(seed):
     mem = memory_of(seed)
     given_mem = {0: bytes(mem[:0x100])}
@@ -117,6 +121,7 @@ def test_named_bit_fields_are_the_masks_and_shifts_they_abbreviate(seed):
     )
 
 
+@ASSERTS
 def test_a_bit_field_that_is_not_declared_falls_back_to_the_nibble():
     text = "spec b; cell c: u8 @ 0x10 { top: 6..7 }; machine m { step { c.hi := 3; mem[0x11] := c.top; } } schedule { m; }"
     seen = frames(build(text), {0x10: [0x0F]}, 1, (0x10, 0x11))
@@ -260,6 +265,7 @@ schedule { m; }
 """
 
 
+@ASSERTS
 def test_a_note_ends_the_gate_and_ticks_later_start_the_next_one():
     prog = both(CHAIN, bytearray(0x10000), 1)
     mem = {0x11: [7], 0x1A: [0x34, 0x12]}
@@ -280,6 +286,9 @@ def test_a_note_ends_the_gate_and_ticks_later_start_the_next_one():
     assert seen[-1][3:] == (7, 0x34) or seen[-1][3] == 7
 
 
+@pytest.mark.strain_exempt(
+    kind="differential", reason="holds a latch equal to the hand-written handler"
+)
 def test_a_latch_is_a_handler_that_copies_on_its_event():
     latch = "spec l; cell a: u8 @ 0x10; cell b: u8 @ 0x11; latch a := b on row when b != 0; machine m { step { fire row; } } schedule { m; }"
     hand = "spec l; cell a: u8 @ 0x10; cell b: u8 @ 0x11; handler h on row { if b != 0 { a := b; } } machine m { step { fire row; } } schedule { m; }"
@@ -349,6 +358,7 @@ def test_accumulators_ramp_clamp_and_turn_as_the_hand_written_statements(seed):
     assert got == frames(build(ACCUM_BY_HAND), mem, 40, watch)
 
 
+@ASSERTS
 def test_a_ramp_to_a_target_stops_there_and_flags_the_arrival_once_per_step():
     text = "spec a; cell v: u16 @ 0x10; cell t: u16 @ 0x12; cell n: u8 @ 0x14; accum a: v { step 3; on frame ramp to t then stop -> row; } counter c: n { on row += 1; } machine m { step { fire frame; } } schedule { m; }"
     seen = frames(both(text, bytearray(0x10000), 1), {0x12: [10]}, 6, (0x10, 0x14))
@@ -384,6 +394,7 @@ def test_accumulator_declarations_are_checked(body, message):
         ("on frame += 1; on note reset; reload 4;", 0, 1),
     ],
 )
+@ASSERTS
 def test_counters_test_before_or_after_the_step_and_reload_on_a_wrap(
     clause, start, expect
 ):
@@ -393,6 +404,7 @@ def test_counters_test_before_or_after_the_step_and_reload_on_a_wrap(
     ]
 
 
+@ASSERTS
 def test_a_counter_wrap_fires_its_event_into_the_counters_below():
     text = "spec c; cell a: u8 @ 0x10; cell b: u8 @ 0x11; cell d: u8 @ 0x12; counter x: a { on frame += 1; wrap at 1 -> tick; } counter y: b { on tick += 1; wrap at 1 -> row; } counter z: d { on row += 1; } machine m { step { fire frame; } } schedule { m; }"
     seen = frames(both(text, bytearray(0x10000), 1), {}, 12, (0x12,))
@@ -591,6 +603,10 @@ schedule { m; }
 
 
 @pytest.mark.parametrize("seed", range(10))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds each cursor row kind equal to the hand-written loop",
+)
 def test_value_hold_jump_call_and_return_rows_are_the_hand_written_loop(seed):
     rng = random.Random(seed)
     mem = bytearray(0x10000)
@@ -639,6 +655,7 @@ schedule { m; }
     assert frames(fast, image, 30, watch) == want
 
 
+@ASSERTS
 def test_pre_advance_rests_on_the_last_byte_and_a_pending_run_holds_the_position():
     text = """
 spec p;
@@ -696,6 +713,7 @@ def test_every_construct_emits_source_that_elaborates_to_the_same_program(
     check_roundtrip(text, **binding)
 
 
+@ASSERTS
 def test_cursors_and_accumulators_stay_objects_through_reorder_and_the_census():
     for text, binding, kinds in (
         (ACCUM, {}, {"accum": 2, "counter": 2}),
@@ -763,6 +781,10 @@ schedule {{ m; }}
 
 @settings(max_examples=150, deadline=None, suppress_health_check=list(HealthCheck))
 @given(cursor_texts(), st.binary(min_size=4, max_size=64))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the native executor equal to the Python one on random specs",
+)
 def test_random_cursor_and_accumulator_specs_agree_natively_and_emit_back(text, seed):
     try:
         prog = build(text)

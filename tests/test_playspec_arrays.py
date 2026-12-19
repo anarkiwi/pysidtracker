@@ -26,9 +26,10 @@ from .helpers import assemble, build_psid
 from .test_playspec_events import frames
 from .test_playspec_native import run_both
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts values, diagnostics and agreement between executors, which coverage cannot see"
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value", reason="asserts the values and diagnostics of array semantics"
 )
+
 fast = pytest.mark.skipif(not native.available(), reason="the native core is not built")
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "arrays"
@@ -103,12 +104,14 @@ def model(indexes):
     return seen
 
 
+@ASSERTS
 def test_read_only_and_mutable_arrays_are_indexed_at_run_time():
     indexes = [random.Random(3).randrange(5) for _ in range(40)]
     indexes += [4, 0, 2, 1, 3, 3, 3, 0]
     assert play(song(), indexes) == model(indexes)
 
 
+@ASSERTS
 def test_an_index_past_the_items_is_a_runtime_error():
     with pytest.raises(SpecRuntimeError, match="past the 5 items"):
         play(song(), [4, 5])
@@ -131,6 +134,7 @@ def ops_of(prog):
     ]
 
 
+@ASSERTS
 def test_a_static_index_is_the_item_itself():
     tables = lambda prog: {o.a[0].v for o in ops_of(prog) if o.op == "lut"}
     static = build(SONG.replace("data[idx]", "data[2] + hist[1]"), rows=ROWS)
@@ -140,6 +144,7 @@ def test_a_static_index_is_the_item_itself():
     assert play(static, [0])[0][0] == ROWS[2] + 0
 
 
+@ASSERTS
 def test_the_program_names_the_elements_of_a_mutable_array():
     prog = song()
     assert list(prog.arrays) == ["hist"] and len(prog.arrays["hist"]) == 4
@@ -304,6 +309,7 @@ def test_an_array_state_is_read_and_set_by_name(use_native):
     assert play_.state("hist")[0] == 1
 
 
+@ASSERTS
 def test_a_machine_instance_owns_its_array():
     text = HEAD + """
 machine v[x in 0..2] {
@@ -341,6 +347,7 @@ schedule { m; }
 
 
 @pytest.mark.parametrize("at", [0, 1, 2])
+@ASSERTS
 def test_tables_and_views_read_an_array_in_place_of_memory(at):
     prog = build(TABLES, rows=ROW_TABLE)
     mem = bytearray(0x10000)
@@ -396,6 +403,10 @@ def memory_form():
 
 
 @pytest.mark.parametrize("instrument", [0, 1])
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds a cursor over an array equal to the cursor over memory",
+)
 def test_a_cursor_over_instrument_rows_is_the_cursor_over_memory(instrument):
     watch = (0x40, 0x41, 0x42, 0x43, 0xD402, 0xD403)
     given = {0x44: [instrument], 0x45: [1]}
@@ -410,6 +421,7 @@ def test_a_cursor_over_instrument_rows_is_the_cursor_over_memory(instrument):
     assert len({row[0] for row in arrays}) > 2
 
 
+@ASSERTS
 def test_each_instrument_starts_at_its_own_row():
     prog = elaborate(load(EXAMPLES / "instrument-rows.play"), rows_binding())
     seen = {}
@@ -481,6 +493,7 @@ def test_reordering_and_proving_a_spec_with_arrays():
     assert proof.holds, proof.open
 
 
+@ASSERTS
 def test_the_bounded_check_finds_an_unconstrained_index_and_clears_a_masked_one():
     prog = build(REORDER, rows=[3, 5, 7, 9, 11])
     found = smt.bmc(prog, 1, timeout_ms=30000)
@@ -491,6 +504,7 @@ def test_the_bounded_check_finds_an_unconstrained_index_and_clears_a_masked_one(
     assert smt.bmc(masked, 1, timeout_ms=30000).holds
 
 
+@ASSERTS
 def test_emitted_cursor_over_rows_round_trips():
     prog = elaborate(load(EXAMPLES / "instrument-rows.play"), rows_binding())
     result = O.reorder(prog, O.ORDER)

@@ -64,7 +64,10 @@ def test_add_slots_keeps_kinds_and_banks():
 
 
 @pytest.mark.usefixtures("one_engine")
-@pytest.mark.strain_exempt(reason="checks the import graph of a fresh interpreter")
+@pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts heavy modules are absent from a fresh interpreter's imports",
+)
 def test_slots_import_is_light():
     heavy = ("z3", "lark", "scipy", "networkx", "cloudchaymber", "dejennings")
     code = (

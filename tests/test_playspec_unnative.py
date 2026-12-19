@@ -272,7 +272,7 @@ def test_a_hook_a_patch_put_into_a_base_proc_is_refused():
 
 
 @pytest.mark.strain_exempt(
-    reason="the unread-argument filter is a comprehension condition coverage cannot see"
+    kind="value", reason="asserts the hook states only the register arguments it reads"
 )
 def test_register_arguments_the_hook_never_reads_are_not_stated():
     make, binding, _ = players(

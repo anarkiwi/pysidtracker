@@ -178,9 +178,6 @@ def native_core(program, memory):
     return core
 
 
-@pytest.mark.strain_exempt(
-    reason="asserts equality of two executors, which coverage cannot see"
-)
 @settings(
     max_examples=400,
     deadline=None,
@@ -724,7 +721,6 @@ def run_both(program, memory, frames=3):
     return None
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 def test_objects_over_state_agree_natively():
     program = elaborate(parse(STATED_WALKER), {"tab": 0x2000})
     memory = bytearray(0x10000)
@@ -742,7 +738,6 @@ def table_memory(seed):
     return memory
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 @pytest.mark.parametrize("seed", range(6))
 def test_the_spec_of_every_object_kind_plays_the_same_natively(seed):
     program = elaborate(parse(FULL), BINDING)
@@ -923,7 +918,6 @@ def object_programs(draw):
     return program
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 @settings(
     max_examples=400,
     deadline=None,
@@ -934,7 +928,6 @@ def test_random_object_programs_agree_with_the_python_executor(program, seed):
     run_both(program, table_memory(seed), 4)
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 def test_a_native_table_cursor_that_jumps_forever_bails_to_the_error_python_raises():
     rows = ((0, 255, (), ("jump", (0, 0xFF, 0, 0), None, None)),)
     walker = Obj(
@@ -963,7 +956,6 @@ def instructions(*ins):
     )
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 @pytest.mark.parametrize(
     "description, operands, message",
     [
@@ -984,7 +976,6 @@ def test_malformed_object_descriptions_are_refused(description, operands, messag
         core.add(BANK, ENTRY, code, [], [], 1, 0, [description])
 
 
-@pytest.mark.strain_exempt(reason="asserts equality of two executors")
 @pytest.mark.parametrize(
     "action", [("up", 1), ("up", 3), ("down", 1), ("down", 3), ("reset",)]
 )

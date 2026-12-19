@@ -12,10 +12,6 @@ from pysidtracker.playspec.pyexec import run
 
 from .test_playspec_events import frames
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the values and equalities of the object semantics, which coverage cannot see"
-)
-
 
 @pytest.fixture(autouse=True)
 def backend():
@@ -48,6 +44,10 @@ schedule { m; }
 
 
 @pytest.mark.parametrize("lim", [0, 1, 2, 7, 255])
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the gated counter equal to the hand-written sw counter",
+)
 def test_a_counter_wraps_when_its_condition_holds_before_the_step(lim):
     memory = {0x10: [0, lim, 0]}
     got = frames(elaborate(parse(COUNTER), {}), memory, 600, (0x10, 0x12))
@@ -340,6 +340,9 @@ schedule { m; }
 """
 
 
+@pytest.mark.strain_exempt(
+    kind="value", reason="asserts the values of the object semantics"
+)
 def test_a_view_reads_the_byte_at_its_field_offset_from_a_pointer():
     memory = {0x10: [0x00, 0x30], 0x3000: [0, 0, 0, 7, 9]}
     assert frames(elaborate(parse(VIEWS), {}), memory, 1, (0x20,)) == [(16,)]
@@ -366,6 +369,9 @@ schedule { m; }
 """
 
 
+@pytest.mark.strain_exempt(
+    kind="value", reason="asserts the values of the object semantics"
+)
 def test_a_per_proc_cell_placed_at_two_layout_fields_moves_with_either():
     base = {"lo": 0x40, "hi": 0x41}
     prog = elaborate(parse(PER_PROC), {**base, "lo@c": 0x50, "hi@c": 0x51})

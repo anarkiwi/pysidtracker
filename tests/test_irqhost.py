@@ -59,7 +59,6 @@ def _line(cycle):
     return (cycle // PAL_LINE - 1) % 312, cycle % PAL_LINE
 
 
-@pytest.mark.strain_exempt(reason="compares each trace byte-exact to the oracle")
 @pytest.mark.parametrize("name", sorted(tunes.TUNES))
 def test_trace_matches_the_recorded_oracle(name):
     want = read_sidtrace(tunes.fixture(name))
@@ -245,7 +244,9 @@ def test_tune_player_rejects_a_bare_prg():
 
 
 @pytest.mark.usefixtures("one_engine")
-@pytest.mark.strain_exempt(reason="checks each v5 chip receives its own writes")
+@pytest.mark.strain_exempt(
+    kind="value", reason="asserts each of four v5 chips receives its own write"
+)
 def test_v5_multi_sid_layout_maps_every_chip():
     src = (
         QUIET

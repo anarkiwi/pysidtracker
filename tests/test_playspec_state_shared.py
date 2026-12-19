@@ -41,7 +41,6 @@ def alternating(use_native):
     )
 
 
-@pytest.mark.strain_exempt(reason="asserts the two executors agree on shared state")
 @pytest.mark.parametrize("fast", [False, True])
 def test_entries_of_one_tune_share_their_state(fast):
     if fast and not native.available():

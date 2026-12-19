@@ -14,19 +14,21 @@ from .irqhost_tunes import build
 TUNES = ("init_writes", "psid_cia", "raster_kernal", "osc3_reads")
 
 
-@pytest.mark.strain_exempt(
-    reason="asserts the native core and the reference MPU give the same CPU history"
-)
 @pytest.mark.parametrize("name", TUNES)
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the native core's CPU history equal to the reference MPU's",
+)
 def test_cpu_history_matches(name, engines):
     native, python = engines(lambda: cpu_history(build(name), 1, max_cycles=20000))
     assert native == python and native
 
 
-@pytest.mark.strain_exempt(
-    reason="asserts the native core and the reference MPU decode the same frames and writes"
-)
 @pytest.mark.parametrize("name", TUNES)
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the native core's decoded frames and writes equal to the reference MPU's",
+)
 def test_provenance_matches(name, engines):
     def trace():
         result = trace_frames(SidImage.from_bytes(build(name)), 2, max_cycles=20000)

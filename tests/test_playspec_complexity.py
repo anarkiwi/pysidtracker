@@ -132,7 +132,8 @@ def _frames(program, count):
 
 
 @pytest.mark.strain_exempt(
-    reason="asserts probing leaves the output unchanged and marks only statements run"
+    kind="value",
+    reason="asserts probing leaves the output unchanged and marks only statements run",
 )
 def test_probes_mark_the_statements_run_and_change_nothing():
     spec = parse(PLAY)
