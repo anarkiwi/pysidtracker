@@ -28,7 +28,9 @@ def test_unknown_without_init():
     assert not det.trustworthy_header
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the defaults the Detection dataclass declares"
+)
 def test_detection_dataclass_defaults():
     det = Detection(PlayroutineKind.DIRECT, ran_init=False)
     assert det.anchor is None

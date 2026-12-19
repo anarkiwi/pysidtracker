@@ -61,7 +61,9 @@ def test_rom_errors_are_sid_errors_and_vagrant_moses_errors(monkeypatch, tmp_pat
         fetch_rom("kernal", cache_dir=tmp_path)
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the power-on asset pin in the ROM table"
+)
 def test_poweron_is_pinned_to_the_oracles_libsidplayfp():
     spec = roms.ASSETS["poweron"]
     assert spec.url.endswith(f"/{spec.filename}") and "9c464110" in spec.url

@@ -653,7 +653,10 @@ def _clear_cache(work, barrier, queue):
         queue.put(repr(exc))
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts no worker fails when many clear the oracle cache at once",
+)
 def test_oracle_cache_concurrent_clear(tmp_path, monkeypatch):
     work, workers = tmp_path / "work", 8
     stale = work / "oracle"

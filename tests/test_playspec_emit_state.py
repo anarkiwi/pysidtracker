@@ -15,8 +15,9 @@ from pysidtracker.playspec.pyexec import compile_program, controls
 from .test_playspec_events import BINDING, FULL, STATED_FULL, STATED_WALKER, TABLE
 from .test_playspec_native import run_both, sid_writes_of, table_memory
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the emitted spec plays as the program, which coverage cannot see"
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts the states an emitted spec declares and the program it plays",
 )
 
 SCALARS = """spec s;
@@ -117,6 +118,7 @@ def fixture_scalars():
     ).program
 
 
+@ASSERTS
 def test_stated_variables_are_top_level_states_of_their_width(scalars):
     back, text = same(scalars, bytes(0x10000))
     for decl in (
@@ -131,12 +133,14 @@ def test_stated_variables_are_top_level_states_of_their_width(scalars):
     assert [c[1:] for c in back.controls] == [c[1:] for c in scalars.controls]
 
 
+@ASSERTS
 def test_an_emitted_state_is_read_by_name(scalars):
     text = emit(scalars, "named")
     assert re.search(r"\bn \+= 1;|\bn := \(n \+ 1\);", text)
     assert not re.search(r"state_|let n\b", text)
 
 
+@ASSERTS
 def test_a_control_declaration_is_a_state_of_the_first_value():
     prog = O.reorder(build(HIDDEN, fr=0x40), O.ORDER).program
     assert len(prog.controls) == 1
@@ -145,6 +149,7 @@ def test_a_control_declaration_is_a_state_of_the_first_value():
 
 
 @pytest.mark.parametrize("source", [FULL, STATED_FULL], ids=["cells", "state"])
+@ASSERTS
 def test_objects_over_state_bind_by_name(source):
     prog = O.reorder(build(source, **BINDING), O.ORDER).program
     back, text = same(prog, memory_of())
@@ -157,6 +162,7 @@ def test_objects_over_state_bind_by_name(source):
         assert "cell spd_cell" not in text
 
 
+@ASSERTS
 def test_a_cursor_over_state_with_wide_values():
     prog = build(WALK, tab=0x2000)
     flat = O.inline(prog.body, prog.procs)
@@ -166,6 +172,7 @@ def test_a_cursor_over_state_with_wide_values():
     assert [c[1] for c in back.controls] == [8, 8, 16, 8, 16]
 
 
+@ASSERTS
 def test_reorder_leaves_unobserved_states_unread_and_emit_drops_them():
     prog = O.reorder(build(SCALARS, starts=[5, 7]), O.ORDER).program
     assert len(prog.controls) == 6 and len(pruned(prog).controls) == 4
@@ -173,6 +180,7 @@ def test_reorder_leaves_unobserved_states_unread_and_emit_drops_them():
     assert "state f" not in text and len(back.controls) == 4
 
 
+@ASSERTS
 def test_a_control_nothing_reads_is_dropped_with_what_feeds_it(scalars):
     dead = [("zz", 8, 9)]
     body = scalars.body + [("set", "tmp", V("zz", 8)), ("set", "zz", V("tmp", 8))]

@@ -27,7 +27,6 @@ from pysidtracker.fixtures import (
     index_media,
     load_manifest,
     main,
-    make_native_fixtures,
     manifest_from_cache,
     read_sums,
     write_manifest,
@@ -96,7 +95,9 @@ class _FakeResp:
         return False
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the CSDB URL, user agent and manifest name constants"
+)
 def test_constants():
     assert DEFAULT_CSDB == "https://csdb.dk"
     assert USER_AGENT.startswith("pysidtracker/")
@@ -217,12 +218,6 @@ def test_load_manifest_rejects_short_lines(tmp_path):
         load_manifest(p)
 
 
-def test_make_native_fixtures_returns_two():
-    native_id, native_file = make_native_fixtures({"x": "0" * 64}, "/tmp/cache")
-    assert native_id is not None and native_file is not None
-
-
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_make_native_fixtures_resolves_when_warm(pytester, tmp_path):
     cache = tmp_path / "cache"
     dl = cache / "dl" / "777"
@@ -239,11 +234,10 @@ def test_make_native_fixtures_resolves_when_warm(pytester, tmp_path):
             assert native_id == "x"
             assert native_file.read_bytes() == {_GOAT!r}
         """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
     result.assert_outcomes(passed=1)
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
 def test_make_native_fixtures_skips_when_cold(pytester, tmp_path):
     pytester.makepyfile(f"""
         from pysidtracker import make_native_fixtures
@@ -252,7 +246,7 @@ def test_make_native_fixtures_skips_when_cold(pytester, tmp_path):
         def test_it(native_file):
             assert False, "should have skipped"
         """)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider")
+    result = pytester.runpytest_inprocess("-p", "no:cacheprovider")
     result.assert_outcomes(skipped=1)
 
 

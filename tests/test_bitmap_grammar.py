@@ -69,6 +69,8 @@ def test_truncated_values_have_no_terminator():
         ROWS.parse_prefix(b"\x00\x08\x01", "row")
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the default width of the BitField declaration"
+)
 def test_bitfield_defaults_to_one_byte():
     assert BitField(3, "T_X") == (3, "T_X", 1)

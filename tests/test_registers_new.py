@@ -6,7 +6,9 @@ from pysidtracker import SID_VOICES, attack_decay, sustain_release
 from pysidtracker import registers as reg
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the SID register index constants"
+)
 def test_voice_constants():
     assert SID_VOICES == 3
     assert (reg.FREQ_LO, reg.FREQ_HI, reg.PW_LO, reg.PW_HI) == (0, 1, 2, 3)

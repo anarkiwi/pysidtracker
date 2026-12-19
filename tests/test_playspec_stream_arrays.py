@@ -23,9 +23,10 @@ from .test_playspec_event_examples import pattern
 from .test_playspec_events import frames
 from .test_playspec_native import run_both
 
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts values, diagnostics and agreement between executors, which coverage cannot see"
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value", reason="asserts the values and diagnostics of streams over arrays"
 )
+
 fast = pytest.mark.skipif(not native.available(), reason="the native core is not built")
 
 EXAMPLE = (
@@ -100,6 +101,10 @@ def memory_form(seed):
 
 
 @pytest.mark.parametrize("seed", range(6))
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds a stream over an array equal to the stream over memory",
+)
 def test_a_pattern_stream_over_an_array_plays_as_over_memory(seed):
     prog, memory = memory_form(seed)
     over_memory = frames(prog, memory, 150, WATCH)
@@ -109,6 +114,10 @@ def test_a_pattern_stream_over_an_array_plays_as_over_memory(seed):
     assert len({row[4] for row in over_array}) > 3
 
 
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the example's array cursor equal to its memory cursor",
+)
 def test_the_example_stream_cursor_reads_the_array_in_place_of_memory():
     prog = array_form(0)
     cursor = prog.objects["pattern"] if "pattern" in prog.objects else None
@@ -187,6 +196,7 @@ def model(at, pos):
 
 
 @pytest.mark.parametrize("at,pos", [(0, 0), (3, 1), (9, 2), (0, 12)])
+@ASSERTS
 def test_a_proc_stream_over_an_array_reads_from_its_start_index(at, pos):
     prog = elaborate(parse(PROC), {"rows": ROWS})
     mem = bytearray(0x10000)
@@ -196,6 +206,10 @@ def test_a_proc_stream_over_an_array_reads_from_its_start_index(at, pos):
     assert (mem[0x20], mem[0x21], mem[0x23]) != model(at + 1, pos)
 
 
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds a stream over an array equal to the stream over memory",
+)
 def test_the_array_stream_is_the_memory_stream():
     text = PROC.replace("state rows: u8[] ro = L.rows;\n", "").replace(
         "layout { rows: list; }", "layout { rows: addr; }"
@@ -214,6 +228,7 @@ def test_the_array_stream_is_the_memory_stream():
         )
 
 
+@ASSERTS
 def test_a_stream_past_the_end_is_an_error_and_never_wraps():
     prog = elaborate(parse(PROC), {"rows": ROWS})
     mem = bytearray(0x10000)
@@ -244,6 +259,7 @@ def test_a_stream_that_starts_past_its_array_is_an_elaboration_error():
         ),
     ],
 )
+@ASSERTS
 def test_a_stream_needs_a_ro_byte_array(old, new, message):
     text = PROC.replace(old, new)
     if (
@@ -279,6 +295,7 @@ def test_reordering_with_the_proc_kept_proves_and_round_trips():
     assert outproof.prove(prog, O.ORDER, timeout_ms=60000).holds
 
 
+@ASSERTS
 def test_the_bounded_check_finds_a_stream_that_can_leave_its_array():
     unconstrained = elaborate(parse(PROC), {"rows": ROWS})
     found = smt.bmc(unconstrained, 1, timeout_ms=60000)
@@ -335,13 +352,10 @@ def test_grammars_parse_the_array_a_stream_reads():
         (f"{SEQ} in rows", 0),
         (f"{SEQ} in rows", 4),
     ]
-    with pytest.raises(Exception, match=r"stream at rows\[0\] is not"):
-        validated([1, 2, 3, 0, 1, 2, 3, 0, 0], strict=True)
-
-
-def test_a_stream_cut_short_by_the_array_does_not_parse():
     _prog, validator = validated([1, 2, 0xFF, 0, 1, 2])
     assert list(validator.failures()) == [(f"{SEQ} in rows", 4)]
+    with pytest.raises(Exception, match=r"stream at rows\[0\] is not"):
+        validated([1, 2, 3, 0, 1, 2, 3, 0, 0], strict=True)
 
 
 SEQT = """
@@ -397,6 +411,7 @@ def via_run(sel, r, ptr, idx, rows=ROWS, text=SEQT):
 
 
 @pytest.mark.parametrize("seed", range(12))
+@ASSERTS
 def test_a_table_reads_the_array_from_the_start_a_state_or_cell_holds(seed):
     rng = random.Random(seed)
     sel, r, ptr, idx = (
@@ -426,6 +441,7 @@ def test_native_agrees_on_via_tables_and_their_end():
     assert isinstance(run_both(prog, mem, 1), SpecRuntimeError)
 
 
+@ASSERTS
 def test_a_via_table_over_an_array_past_its_end_is_a_runtime_error():
     with pytest.raises(SpecRuntimeError, match="past the 24 items"):
         via_run(0, 8, 0, 0)
@@ -447,12 +463,14 @@ def test_misused_via_tables_are_diagnosed(old, new, message):
         elaborate(parse(text), {"rows": ROWS, "starts": STARTS})
 
 
+@ASSERTS
 def test_a_memory_table_via_a_pointer_still_takes_only_a_u16():
     text = SEQT.replace("table byidx in rows via idx", "table byidx via idx")
     with pytest.raises(SpecError, match="table byidx: idx is not a u16 cell"):
         elaborate(parse(text), {"rows": ROWS, "starts": STARTS})
 
 
+@ASSERTS
 def test_a_via_table_over_an_array_proves_and_reorders():
     text = """
 spec ord;
@@ -558,6 +576,7 @@ def twin():
 
 
 @pytest.mark.parametrize("sel", [0, 1])
+@ASSERTS
 def test_a_cursors_array_table_has_a_base_and_the_row_tail_is_shared(sel):
     given = {0x28: [sel], 0x30: [0, 15], 0x2000: SLICE0 + SLICE1}
     over_array = frames(based(), given, 24, WATCH_AW)
@@ -566,6 +585,7 @@ def test_a_cursors_array_table_has_a_base_and_the_row_tail_is_shared(sel):
     assert {row[7] for row in over_array} - {0}
 
 
+@ASSERTS
 def test_the_base_moves_the_slice_a_jump_is_relative_to():
     seen = [frames(based(), {0x28: [s]}, 24, WATCH_AW) for s in (0, 1)]
     assert seen[0] != seen[1]
@@ -582,6 +602,7 @@ def test_native_agrees_on_a_based_cursor_and_its_end(sel):
     assert isinstance(run_both(based((0, 40)), mem, 24), SpecRuntimeError) or not sel
 
 
+@ASSERTS
 def test_a_based_cursor_round_trips_through_emit():
     prog = based()
     back = elaborate(parse(emit(prog, "based")), {})
@@ -615,6 +636,7 @@ def test_a_fraction_sweep_into_the_high_byte_is_the_sweep_of_the_word():
         elaborate(parse(bad), {"x": 0, "tab": SLICE0, "first": [0, 0]})
 
 
+@ASSERTS
 def test_a_shared_then_does_not_follow_a_stop_or_a_jump():
     stop = [0xFF, 0, 0, 0xFF, 0, 0]
     binding = {"x": 0, "tab": stop, "first": [0, 3]}
@@ -647,6 +669,7 @@ schedule { m; }
 """
 
 
+@ASSERTS
 def test_a_u16_states_bytes_are_written_and_read_as_lanes():
     prog = elaborate(parse(LANES))
     mem = bytearray(0x10000)
@@ -662,6 +685,10 @@ def test_a_u16_states_bytes_are_written_and_read_as_lanes():
     assert mem[0x22] | mem[0x23] << 8 == 0xFF00
 
 
+@pytest.mark.strain_exempt(
+    kind="differential",
+    reason="holds the native executor equal to the Python one on lane writes",
+)
 def test_lane_writes_reorder_prove_and_agree_natively():
     prog = elaborate(parse(LANES))
     result = O.reorder(prog, O.ORDER)

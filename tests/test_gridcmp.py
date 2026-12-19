@@ -193,7 +193,9 @@ def test_read_grid_infers_frames_and_accepts_plain_csv(tmp_path):
     assert gridcmp.read_grid(empty, 5).shape == (5, 25)
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the names survey re-exports from gridcmp"
+)
 def test_survey_reexports_the_shared_core():
     for name in (
         "LEAD",

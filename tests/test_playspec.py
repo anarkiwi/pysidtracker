@@ -56,9 +56,6 @@ def test_syntax_error_is_a_spec_error():
         parse("spec x; cell")
 
 
-@pytest.mark.strain_exempt(
-    reason="each case pins one diagnostic message; elaboration is shared by both engines"
-)
 @pytest.mark.parametrize(
     "body, message",
     [
@@ -142,9 +139,6 @@ def test_static_checks(body, message):
 UNREAD = "cell o: u8 @ L.a;\n{}\nschedule {{ m; }}"
 
 
-@pytest.mark.strain_exempt(
-    reason="each kind of unread name is reported with its own message"
-)
 @pytest.mark.parametrize(
     "decl, message",
     [
@@ -160,13 +154,18 @@ UNREAD = "cell o: u8 @ L.a;\n{}\nschedule {{ m; }}"
         ),
     ],
 )
+@pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts each kind of unread name is reported with its own message",
+)
 def test_unread_variables_are_errors(decl, message):
     with pytest.raises(SpecError, match=re.escape(message)):
         lower(UNREAD.format(decl))
 
 
 @pytest.mark.strain_exempt(
-    reason="a read inside a build-flag branch is a read; asserts acceptance, not a branch"
+    kind="value",
+    reason="asserts a read inside a build-flag branch is not reported unread",
 )
 def test_a_variable_read_only_in_a_build_branch_is_read():
     text = UNREAD.format(
@@ -467,7 +466,7 @@ def test_unreached_first_call_falls_back_to_the_lowest_entry():
 
 
 @pytest.mark.strain_exempt(
-    reason="asserts which memory streams fail and the strict message, which coverage cannot see"
+    kind="value", reason="asserts which memory streams fail and the strict message"
 )
 def test_stream_validator_reports_malformed_streams():
     spec = parse(
@@ -843,12 +842,12 @@ schedule { m; }
 """
 
 
-@pytest.mark.strain_exempt(
-    reason="asserts the values of a proc lowered once, which coverage cannot see"
-)
 @pytest.mark.parametrize(
     "p, q, expected",
     [(1, 0, 2 + 5), (0, 1, 2 + 5), (1, 1, 2 + 10), (0, 0, 2), (2, 1, 0), (1, 2, 1)],
+)
+@pytest.mark.strain_exempt(
+    kind="value", reason="asserts the values a proc lowered once gives every call"
 )
 def test_a_proc_lowered_once_serves_every_call(p, q, expected):
     program = lower(CALLS, BIND)
@@ -1057,7 +1056,7 @@ schedule { m; }
 
 
 @pytest.mark.strain_exempt(
-    reason="asserts the addresses a binding gives per-proc cells"
+    kind="value", reason="asserts the proof fails when per-proc cells share one address"
 )
 def test_per_proc_cell_addresses_follow_the_binding():
     image, _ = _image_at("LDA #1\nSTA $1000\nLDA #2\nSTA $1010\nRTS")
@@ -1114,9 +1113,6 @@ def test_hosted_native_hook_runs_the_tune_code(monkeypatch):
     assert 0 in {row[0] for row in grid[1:]} and len({row[0] for row in grid}) > 10
 
 
-@pytest.mark.strain_exempt(
-    reason="an unread state is still reported when only a list is indexed"
-)
 def test_state_read_through_another_instance_or_an_index_or_an_object_is_read():
     text = (
         "cell o: u8 @ L.a;\n"

@@ -32,12 +32,17 @@ def _run(tmp_path, body, sa=0, name=b"WORK", **kwargs):
     return host.run(until=lambda h: h.ram[DONE], max_steps=20000)
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="value",
+    reason="asserts a program reads the given ROMs where they are banked in",
+)
 def test_given_roms_are_banked_in(tmp_path):
-    host = KernalHost(
-        tmp_path, roms={0xE000: b"\xc0" * 0x2000, 0xA000: b"\x11" * 0x2000}
+    host = _run(
+        tmp_path,
+        "  LDA $E000\n  STA $1702\n  LDA $A000\n  STA $1703\n",
+        roms={0xE000: b"\xc0" * 0x2000, 0xA000: b"\x11" * 0x2000},
     )
-    assert (host.bus[0xE000], host.bus[0xA000]) == (0xC0, 0x11)
+    assert (host.ram[0x1702], host.ram[0x1703]) == (0xC0, 0x11)
 
 
 def _line(next_ptr: int, line_no: int, tokens: bytes) -> bytes:

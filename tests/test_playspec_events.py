@@ -20,16 +20,15 @@ from pysidtracker.playspec.objects import SpecRuntimeError
 from pysidtracker.playspec.pyexec import controls
 from pysidtracker.notes import frequency
 
+ASSERTS = pytest.mark.strain_exempt(
+    kind="value", reason="asserts the frame-by-frame values of the object semantics"
+)
+
 
 @pytest.fixture(autouse=True)
 def backend():
     """These tests do not use the 6502 engines the suite is otherwise run on."""
     return None
-
-
-pytestmark = pytest.mark.strain_exempt(
-    reason="asserts the values, diagnostics and equalities of the object semantics, which coverage cannot see"
-)
 
 
 def rejects(text, message):
@@ -73,6 +72,7 @@ schedule { m; }
 """
 
 
+@ASSERTS
 def test_a_tempo_countdown_ticks_every_reload_plus_one_frames_and_cascades():
     prog = build(COUNTERS)
     watch = (0x10, 0x11, 0x13)
@@ -90,6 +90,7 @@ def test_a_tempo_countdown_ticks_every_reload_plus_one_frames_and_cascades():
     ]
 
 
+@ASSERTS
 def test_a_counter_reloads_to_its_width_and_a_note_resets_it():
     prog = build(COUNTERS)
     seen = frames(prog, {0x14: [0xFF, 0x00], 0x16: [9]}, 3, (0x14, 0x15))
@@ -140,6 +141,7 @@ schedule { m; }
 """
 
 
+@ASSERTS
 def test_user_events_join_the_hierarchy_and_react_states_a_reaction_by_hand():
     prog = build(EXPLICIT)
     assert prog.events["pulse"] == "vib"
@@ -194,6 +196,7 @@ TABLE = [
 ]  # fmt: skip
 
 
+@ASSERTS
 def test_a_table_cursor_sweeps_delays_sets_and_jumps_on_each_frame():
     prog = build(WALKER, tab=0x2000)
     memory = {0x2000: TABLE}
@@ -238,6 +241,7 @@ schedule { m; }
         ),
     ],
 )
+@ASSERTS
 def test_a_cursor_reads_the_bytes_of_the_row_at_its_position(table, memory, pos):
     seen = frames(build(ROW_READS % (table, pos)), memory, 4, (0x21, 0x22, 0x23))
     assert seen == [(1, 2, 3), (4, 5, 6), (0xFF, 7, 8), (0xFF, 7, 8)]
@@ -248,6 +252,7 @@ def test_a_cursor_has_no_column_past_its_row():
         build((ROW_READS % ("0x2000 width 3", "pos")).replace("t.c2", "t.c3"))
 
 
+@ASSERTS
 def test_a_table_cursor_sweeps_a_fixed_point_word_and_stops():
     prog = build(WALKER, tab=0x2000)
     rows = [0x51, 0xFE, 0, 0xFF, 0, 0]
@@ -255,6 +260,7 @@ def test_a_table_cursor_sweeps_a_fixed_point_word_and_stops():
     assert seen == [(0, 1, 6, 0xFF)] + [(3, 0, 6, 0xFF)] * 4
 
 
+@ASSERTS
 def test_a_note_resets_a_table_cursor_to_its_start():
     text = WALKER.replace("fire frame;", "fire frame; if mem[0x30] != 0 { fire note; }")
     prog = build(text, tab=0x2000)
@@ -264,12 +270,14 @@ def test_a_note_resets_a_table_cursor_to_its_start():
     assert seen == [(0, 0)]
 
 
+@ASSERTS
 def test_a_table_cursor_that_jumps_forever_fails():
     prog = build(WALKER, tab=0x2000)
     with pytest.raises(SpecRuntimeError, match="jumps forever"):
         frames(prog, {0x2000: [0xFE, 3, 0, 0xFE, 0, 0]}, 1, ())
 
 
+@ASSERTS
 def test_a_table_cursor_over_column_tables_advances_one_row_at_a_time():
     text = """
     spec w;
@@ -339,6 +347,7 @@ schedule { m; }
 PATTERN = [0x85, 0x01, 0x05, 0x83, 0x90, 0x70, 0xF2, 0x07]
 
 
+@ASSERTS
 def test_a_cursor_reads_variable_rows_and_run_length_gaps():
     prog = build(CURSOR)
     seen = frames(prog, {0x2000: PATTERN}, 7, (0x40, 0x41, 0x42, 0x43, 0x44))
@@ -353,6 +362,7 @@ def test_a_cursor_reads_variable_rows_and_run_length_gaps():
     ]
 
 
+@ASSERTS
 def test_a_cursor_reset_clears_its_position_and_run():
     prog = build(CURSOR)
     memory = {0x2000: PATTERN, 0x40: [6], 0x41: [3], 0x50: [1]}
@@ -372,6 +382,7 @@ def test_cursor_declarations_are_checked(old, new, message):
     rejects(CURSOR.replace(old, new), message)
 
 
+@ASSERTS
 def test_a_cursor_without_a_run_marker_reads_every_byte_as_a_row():
     text = CURSOR.replace("run 0xF0..0xF7 base 0xF0 -> run;", "")
     seen = frames(build(text), {0x2000: [0xF2, 0x07]}, 2, (0x40, 0x42))
@@ -395,6 +406,7 @@ schedule { voice[0]; voice[1]; voice[2]; }
 """
 
 
+@ASSERTS
 def test_an_owner_is_claimed_released_and_tested_by_the_owning_voice():
     prog = build(OWNER)
     watch = [0x60, 0x80, 0x81, 0x82, 0x90, 0x91, 0x92, 0xA0, 0xA1, 0xA2]
@@ -417,6 +429,7 @@ schedule { voice[0]; voice[1]; voice[2]; }
 """
 
 
+@ASSERTS
 def test_a_record_places_each_voices_fields_at_a_stride():
     prog = build(RECORD, base=0x3000)
     cells = {(c.owner, c.name): c for c in prog.cells}
@@ -520,6 +533,7 @@ def test_a_view_through_a_pointer_table_reads_the_record_an_index_chooses():
         build(text.replace("ins[0].ad", "ins.ad"))
 
 
+@ASSERTS
 def test_spec_owned_state_lasts_from_call_to_call_at_no_address():
     text = """spec s;
     state last: u8 = 7;
@@ -558,6 +572,7 @@ STATED_WALKER = (
 )
 
 
+@ASSERTS
 def test_objects_keep_state_as_they_keep_cells():
     memory = {0x2000: TABLE}
     watch = (0x20, 0x21, 0x22, 0x23, 0x24)
@@ -599,6 +614,7 @@ def test_state_starts_from_the_binding_points_a_table_and_is_reached_by_instance
         )
 
 
+@ASSERTS
 def test_a_u16_cell_carries_into_its_high_byte_without_help():
     text = """spec u;
     cell w: u16 @ (0x10, 0x20);
@@ -647,6 +663,7 @@ schedule { m; }
 """
 
 
+@ASSERTS
 def test_reordering_a_program_that_reads_a_note_table_at_a_constant_index():
     prog = elaborate(parse(NOTES), {"sid": 0xD400, "lo": 0x2000}, standard=985248)
     result = O.reorder(prog, O.ORDER)
@@ -784,6 +801,7 @@ def test_the_solver_treats_a_reaction_as_one_deterministic_function_of_its_input
     assert twice.writes
 
 
+@ASSERTS
 def test_words_the_object_syntax_uses_stay_ordinary_names():
     words = (
         "pos count start width values row field run base then table id none when wrap"
@@ -833,6 +851,7 @@ schedule { voice[0]; voice[1]; }
 """
 
 
+@ASSERTS
 def test_handlers_run_with_the_objects_in_declaration_order():
     prog = build(HANDLERS)
     seen = frames(prog, {0x10: [0]}, 3, (0x10, 0x11, 0x12, 0x13, 0x20, 0x21))
@@ -863,6 +882,7 @@ def roundtrip(text, **binding):
         (COUNTERS, {}),
     ],
 )
+@ASSERTS
 def test_every_row_field_and_reaction_form_is_emitted_and_elaborated_back(
     text, binding
 ):
@@ -878,6 +898,7 @@ def test_every_row_field_and_reaction_form_is_emitted_and_elaborated_back(
     )
 
 
+@ASSERTS
 def test_a_cursors_stream_is_validated_against_its_grammar_each_time_it_reads():
     text = """spec g;
     cell pos: u8 @ 0x40; cell note: u8 @ 0x41;
@@ -903,6 +924,7 @@ def test_a_cursors_stream_is_validated_against_its_grammar_each_time_it_reads():
     assert list(validator.failures()) == [("tests.test_bytegrammar:TOY:seq", 0x2000)]
 
 
+@ASSERTS
 def test_the_census_counts_the_object_reactions_a_reordered_program_keeps():
     result = O.reorder(elaborate(parse(FULL), BINDING), O.ORDER)
     census = O.census(result)

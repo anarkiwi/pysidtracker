@@ -54,7 +54,9 @@ def _patch_urlopen(monkeypatch, fn):
     monkeypatch.setattr(testing.urllib.request, "urlopen", fn)
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(
+    kind="source", reason="reads the default HVSC mirror constant"
+)
 def test_default_mirror_constant():
     assert DEFAULT_MIRROR == "https://hvsc.brona.dk/HVSC/C64Music"
 

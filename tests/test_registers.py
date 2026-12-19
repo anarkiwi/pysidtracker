@@ -60,7 +60,7 @@ def test_find_register_stores():
     assert find_register_stores(img, [0xD415]) == []
 
 
-@pytest.mark.strain_exempt(reason="exercises code outside the measured package")
+@pytest.mark.strain_exempt(kind="source", reason="reads the SID register layout tables")
 def test_hardware_timing_and_layout_constants():
     assert reg.PW_HI_REGS == (0x03, 0x0A, 0x11)
     assert reg.SID_VOICE_OFFSET == (0, 7, 14)
