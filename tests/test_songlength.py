@@ -4,7 +4,12 @@ import pytest
 
 from vagrant_moses import memmap as mm
 
-from pysidtracker.songlength import calls_per_second, read_songlengths, song_calls
+from pysidtracker.songlength import (
+    calls_per_second,
+    read_songlengths,
+    song_calls,
+    song_calls_all,
+)
 
 from .helpers import build_prg
 from .test_cadence import latch, psid
@@ -25,7 +30,7 @@ def test_song_calls_at_each_rate_source(
     upper = "FEDCBA9876543210" * 2
     with songlengths.path.open("a", encoding="latin-1") as out:
         out.write(f"; /MUSICIANS/X/x.sid\n{upper}=0:05 1:02.5(G) 10:00.1234\n")
-        out.write("not-an-entry=1:00\n")
+        out.write("not-an-entry=1:00\n" + "g" * 32 + "=1:00\n")
     for _, tune, seconds, _ in SONG_CALLS:
         songlengths.add(tune, seconds)
     lengths = read_songlengths(songlengths.path)
@@ -36,6 +41,10 @@ def test_song_calls_at_each_rate_source(
     tune = SONG_CALLS[-1][1]
     assert song_calls(tune, 2, lengths) is None
     assert song_calls(tune + b"\x00", 1, lengths) is None
+    with pytest.raises(ValueError, match="1..2"):
+        song_calls(tune, 3, lengths)
+    assert song_calls_all(tune, lengths) == {1: 11810}
+    assert song_calls_all(tune + b"\x00", lengths) is None
     pal = mm.PAL.clock_hz / mm.PAL.cycles_per_frame
     assert calls_per_second(psid(b"", songs=2, start_song=2)) == pytest.approx(pal)
     assert calls_per_second(build_prg(b"\x60", 0x1000)) == pytest.approx(pal)
