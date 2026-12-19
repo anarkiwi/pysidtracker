@@ -75,6 +75,7 @@ from .oracle import (
     sidtrace_grid,
     sidtrace_image_id,
 )
+from .songlength import SONGLENGTHS, read_songlengths
 from .testing import decode_fidelity, song_frames
 from .sidid import identify, sidid_signatures
 from .variants import variants_cli
@@ -120,16 +121,7 @@ _FIND = {}
 
 def songlengths(hvsc_root):
     """``md5 -> [seconds per song]`` from HVSC's ``DOCUMENTS/Songlengths.md5``."""
-    out = {}
-    text = (Path(hvsc_root) / "DOCUMENTS" / "Songlengths.md5").read_text("latin-1")
-    for line in text.splitlines():
-        md5, sep, lens = line.partition("=")
-        if sep and len(md5) == 32:
-            out[md5] = [
-                int(m) * 60 + int(s) + int((ms or "0").ljust(3, "0")) / 1000
-                for m, s, ms in re.findall(r"(\d+):(\d+)(?:\.(\d+))?", lens)
-            ]
-    return out
+    return read_songlengths(Path(hvsc_root) / SONGLENGTHS)
 
 
 def hvsc_capture(data, song, hvsc, root):

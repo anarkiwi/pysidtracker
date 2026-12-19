@@ -128,3 +128,20 @@ cost of emulating `seconds` of the tune.
 python -m pysidtracker.cadence_check run $HVSC tunes.csv --work .cadence-check \
     --cadence pysidtracker.irqhost:host_cadence --jobs 6
 ```
+
+## Play calls in a documented length
+
+`pysidtracker.songlength` turns HVSC's `DOCUMENTS/Songlengths.md5` into play
+calls:
+
+- `read_songlengths(path)` maps the lower-case hex MD5 of the whole `.sid`
+  file (the `.md5` database's key; the retired `Songlengths.txt` hashed only
+  parts of the file) to the seconds of each song, `m:ss[.fff]`.
+- `calls_per_second(tune, song)` is `playroutine_cadence(...).calls_per_second`
+  for 1-based `song`. From the header it takes only the clock bits and the
+  song's speed bit (RSID: always CIA), as the driver above arms them; the rate
+  itself comes from running init and play on jennings, so raster chains, CIA
+  latches set by init (multispeed included) and NMI timers all count. A PAL
+  raster song plays one call per PAL frame, about 50.12 a second rather than 50.
+- `song_calls(tune, song, lengths)` is `ceil(seconds * calls_per_second)`, or
+  `None` when `lengths` lacks the file's MD5 or that song.

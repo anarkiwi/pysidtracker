@@ -9,7 +9,7 @@ import pytest
 from vagrant_moses import roms
 
 from pysidtracker import emu
-from pysidtracker.testing import SONGLENGTHS
+from pysidtracker.songlength import SONGLENGTHS
 
 pytest_plugins = ["pytester"]
 

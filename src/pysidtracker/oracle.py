@@ -50,7 +50,6 @@ from vagrant_moses.memmap import PALNTS as PAL_FLAG
 from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
-from .cadence import cadence_from_latch, playroutine_cadence
 from .emu import (
     live_ram,
     observe_data_access,
@@ -68,7 +67,7 @@ from .poweron import (
     psid_init_bank,
     psid_play_bank,
 )
-from .source import read_bytes
+from .songlength import calls_per_second
 
 # preframr-sidtrace ``.sidwr.bin`` record: (clock, addr, reg, val).
 _SIDWR_REC = struct.Struct("<qHBB")
@@ -741,28 +740,17 @@ def render_seconds(seconds: float) -> int:
     return math.ceil(seconds) + 1
 
 
-def _calls_per_second(tune, song: Optional[int]) -> float:
-    """The play-call rate of 1-based ``song`` (default the header's start song) of
-    ``tune`` (a path or bytes) at its :func:`playroutine_cadence`; a headerless
-    image plays once a PAL frame."""
-    data = read_bytes(tune)
-    image = SidImage.from_bytes(data)
-    if image.header is None:
-        return cadence_from_latch(None).calls_per_second
-    song = image.header.start_song if song is None else song
-    return playroutine_cadence(image, subtune=max(song, 1) - 1).calls_per_second
-
-
 def play_seconds(tune, calls: int, song: Optional[int] = None) -> float:
     """Seconds ``calls`` play calls of 1-based ``song`` (default the header's start
-    song) of ``tune`` (a path or bytes) span at its :func:`playroutine_cadence`."""
-    return calls / _calls_per_second(tune, song)
+    song) of ``tune`` (a path or bytes) span at its
+    :func:`~pysidtracker.songlength.calls_per_second`."""
+    return calls / calls_per_second(tune, song)
 
 
 def play_calls(tune, seconds: float, song: Optional[int] = None) -> int:
     """The whole play calls of ``song`` of ``tune`` in ``seconds``: the inverse of
     :func:`play_seconds`."""
-    return int(seconds * _calls_per_second(tune, song))
+    return int(seconds * calls_per_second(tune, song))
 
 
 def cached_sidtrace(
