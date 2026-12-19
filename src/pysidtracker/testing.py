@@ -50,6 +50,7 @@ from .d64 import D64File, read_d64
 from .errors import IncompleteComparison, SidError
 from .formats import start_subtune
 from .gridcmp import verdict_lead
+from .songlength import SONGLENGTHS
 from .source import read_bytes
 from .oracle import (
     SIDTRACE_IMAGE,
@@ -467,9 +468,6 @@ def make_tune_fixtures(
         return path
 
     return tune_id, tune_path
-
-
-SONGLENGTHS = "DOCUMENTS/Songlengths.md5"
 
 
 def songlengths_root(hvsc=None, local_env: str = "HVSC") -> Path:
