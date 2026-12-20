@@ -63,6 +63,12 @@ def test_fetch_tune_success_and_cache(monkeypatch, tmp_path):
     # Second call is a cache hit: no new download.
     fetch_tune("A/x.sid", cache_dir=tmp_path)
     assert len(calls) == 1
+    replies = [b"", _SID]
+    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(replies.pop(0)))
+    assert fetch_tune("B/y.sid", cache_dir=tmp_path).read_bytes() == _SID
+    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(b""))
+    with pytest.raises(TuneFetchError, match="empty HTTP response"):
+        fetch_tune("C/z.sid", cache_dir=tmp_path, retries=2)
 
 
 def test_fetch_tune_not_sid_raises(monkeypatch, tmp_path):
@@ -148,30 +154,6 @@ def _serve(monkeypatch, blobs):
     return fetched
 
 
-def test_fetch_verified_caches_while_it_verifies(monkeypatch, tmp_path):
-    url = "https://x.example/get.php/1/rel.tar.gz"
-    fetched = _serve(monkeypatch, {url: b"one"})
-    dest = fetch_verified(url, _sha(b"one"), cache_dir=tmp_path)
-    assert dest == tmp_path / "rel.tar.gz" and dest.read_bytes() == b"one"
-    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path) == dest
-    assert len(fetched) == 1
-    dest.write_bytes(b"torn")
-    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path).read_bytes() == b"one"
-    assert len(fetched) == 1
-    with pytest.raises(ChecksumMismatch, match="SHA-256"):
-        fetch_verified(url, _sha(b"two"), cache_dir=tmp_path, name="other")
-    assert not (tmp_path / "other").exists()
-
-
-def test_download_retries_an_empty_body(monkeypatch):
-    replies = [b"", b"data"]
-    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(replies.pop(0)))
-    assert testing._download("http://x/f") == b"data"
-    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(b""))
-    with pytest.raises(TuneFetchError, match="empty HTTP response"):
-        testing._download("http://x/f", retries=2)
-
-
 def _tgz(members, dirs=()):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -255,7 +237,20 @@ def test_songlengths_fetched_into_the_cache_once(monkeypatch, tmp_path):
     assert testing.songlengths_root(tmp_path) == tmp_path
 
 
-def test_checkout_supplies_pins_offline(tmp_path, monkeypatch):
+def test_verified_download_and_offline_priming(tmp_path, monkeypatch):
+    url = "https://x.example/get.php/1/rel.tar.gz"
+    fetched = _serve(monkeypatch, {url: b"one"})
+    dest = fetch_verified(url, _sha(b"one"), cache_dir=tmp_path)
+    assert dest == tmp_path / "rel.tar.gz" and dest.read_bytes() == b"one"
+    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path) == dest
+    assert len(fetched) == 1
+    dest.write_bytes(b"torn")
+    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path).read_bytes() == b"one"
+    assert len(fetched) == 1
+    with pytest.raises(ChecksumMismatch, match="SHA-256"):
+        fetch_verified(url, _sha(b"two"), cache_dir=tmp_path, name="other")
+    assert not (tmp_path / "other").exists()
+
     tree = tmp_path / "upstream"
     tree.mkdir()
     (tree / "renamed").write_bytes(b"from checkout")
