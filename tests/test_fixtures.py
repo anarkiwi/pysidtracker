@@ -7,6 +7,7 @@ behaviours are all exercised against the fake HTTP layer.
 
 import hashlib
 import io
+import time
 import urllib.error
 import zipfile
 
@@ -78,21 +79,13 @@ def http(monkeypatch):
     return calls
 
 
-class _FakeResp:
+class _FakeResp(io.BytesIO):
     def __init__(self, data, final):
-        self._data, self._final = data, final
-
-    def read(self):
-        return self._data
+        super().__init__(data)
+        self._final = final
 
     def geturl(self):
         return self._final
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
 
 
 @pytest.mark.strain_exempt(
@@ -112,14 +105,14 @@ def test_default_native_cache_nests_under_the_tune_cache(monkeypatch, tmp_path):
 
 @pytest.fixture
 def _no_sleep(monkeypatch):
-    monkeypatch.setattr(testing.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(time, "sleep", lambda *_: None)
 
 
 def test_http_get_is_throttled_per_host(monkeypatch, tmp_path):
     monkeypatch.setattr(testing.tempfile, "gettempdir", lambda: str(tmp_path))
     monkeypatch.setattr(testing, "HOST_INTERVAL", {"csdb.dk": 60.0})
     sleeps = []
-    monkeypatch.setattr(testing.time, "sleep", sleeps.append)
+    monkeypatch.setattr(time, "sleep", sleeps.append)
     monkeypatch.setattr(
         testing.urllib.request, "urlopen", lambda *a, **k: _FakeResp(b"b", "u")
     )
@@ -146,7 +139,7 @@ def test_http_get_retries_then_fails(monkeypatch):
         raise urllib.error.URLError("down")
 
     monkeypatch.setattr(testing.urllib.request, "urlopen", fake)
-    monkeypatch.setattr(testing.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(time, "sleep", lambda *_: None)
     with pytest.raises(CsdbFetchError, match="unreachable"):
         _http_get("https://csdb.dk/x", retries=3)
     assert len(attempts) == 3
@@ -301,3 +294,32 @@ def test_index_media_pins_a_prg_inside_a_release_disk(tmp_path):
     assert (tmp_path / SUMS_NAME).read_text().count(rel) == 1
     by_sha = {r.sha256: r for r in manifest_from_cache(tmp_path)}
     assert by_sha[_sha(_ON_DISK)][:2] == ("777", "S.SONG")
+
+
+def test_native_checkout_and_shared_cache(tmp_path, monkeypatch, http):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    local = checkout / "renamed"
+    local.write_bytes(_GOAT)
+    monkeypatch.setenv("FIXTURECACHE_SOURCES", str(checkout))
+    monkeypatch.setenv("FIXTURECACHE_DIR", str(tmp_path / "shared"))
+    cache = tmp_path / "native"
+    manifest = write_manifest(
+        [
+            NativeFixture("888", "local.sng", _sha(_GOAT)),
+            NativeFixture("777", "remote.sng", _sha(_DMC)),
+        ],
+        tmp_path / "native.txt",
+    )
+    args = [str(manifest), "--cache", str(cache)]
+    assert main(["fetch", *args]) == 0
+    assert http[0] == f"{DEFAULT_CSDB}/release/?id=777"
+    assert all("?id=888" not in url for url in http)
+    http.clear()
+    local.unlink()
+    monkeypatch.delenv("FIXTURECACHE_SOURCES")
+    other = tmp_path / "other"
+    assert main(["fetch", str(manifest), "--cache", str(other)]) == 0
+    assert not http
+    assert fixture(_sha(_GOAT), other).read_bytes() == _GOAT
+    assert fixture(_sha(_DMC), other).read_bytes() == _DMC
