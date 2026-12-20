@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.75.0"
+version = "0.76.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -40,6 +40,7 @@ classifiers = [
 # dejennings: instruction text, decoding, the sweep and the recursive descent of disasm, variants,
 # paths and relocate, and the CLI `pysidtracker dis` runs on a SID file.
 dependencies = [
+  "pyfixturecache>=0.1.0",
   "jennings>=0.42.0",
   "cloudchaymber>=0.13.0",
   "dejennings>=0.3.1",

@@ -17,10 +17,11 @@ import urllib.parse
 from pathlib import Path
 from typing import List, NamedTuple, Optional
 
+from fixturecache import Entry
 from tqdm import tqdm
 from vagrant_moses.media import iter_prgs
 
-from .testing import TuneFetchError, _atomic_write, _fetch, default_cache
+from .testing import TuneFetchError, _atomic_write, _fetch, default_cache, fixture_store
 
 DEFAULT_CSDB = "https://csdb.dk"
 USER_AGENT = "pysidtracker/native-fixture"
@@ -219,20 +220,28 @@ def read_sums(cache_dir) -> List[SumEntry]:
     return out
 
 
-def fixture(sha256, cache_dir) -> Optional[Path]:
-    """Path to the cached file with this SHA-256 (re-digested), else ``None``.
-
-    Resolved through ``SHA256SUMS.txt``; the file is re-verified so a missing or
-    corrupt entry reads as absent rather than serving bad bytes.
-    """
-    sha = str(sha256).strip().lower()
+def _indexed(cache_dir, wanted):
+    """Verified native paths keyed by digest."""
+    paths = {}
     for entry in read_sums(cache_dir):
-        if entry.sha256 != sha:
-            continue
-        path = Path(cache_dir) / entry.relpath
-        if path.is_file() and _hex(path.read_bytes()) == sha:
-            return path
-    return None
+        if entry.sha256 in wanted and entry.sha256 not in paths:
+            path = Path(cache_dir) / entry.relpath
+            if path.is_file() and _hex(path.read_bytes()) == entry.sha256:
+                paths[entry.sha256] = path
+    return paths
+
+
+def fixture(sha256, cache_dir) -> Optional[Path]:
+    """Resolve a verified native path, shared object or local source by digest."""
+    sha = str(sha256).strip().lower()
+    if not re.fullmatch("[0-9a-f]{64}", sha):
+        return None
+    paths = _indexed(cache_dir, {sha})
+    if sha in paths:
+        return paths[sha]
+    store = fixture_store(cache_dir)
+    store.prime_sources({sha: Entry(sha)})
+    return store.get(sha)
 
 
 def load_manifest(path) -> List[NativeFixture]:
@@ -376,7 +385,11 @@ def main(argv=None) -> int:
 
 def _report(expected, cache) -> int:
     """Print which ``expected`` fixtures are missing; return 1 if any are."""
-    missing = [e for e in expected if fixture(e.sha256, cache) is None]
+    store = fixture_store(cache)
+    paths = _indexed(cache, {e.sha256 for e in expected})
+    missing = [
+        e for e in expected if e.sha256 not in paths and store.get(e.sha256) is None
+    ]
     for e in missing:
         print(f"  missing {e.sha256[:12]}  {e.name}", file=sys.stderr)
     print(
@@ -388,16 +401,29 @@ def _report(expected, cache) -> int:
 def _cmd_fetch(args) -> int:
     cache = Path(args.cache) if args.cache else default_native_cache()
     entries = load_manifest(args.manifest)
-    release_ids = sorted({e.release_id for e in entries if e.release_id})
-    if not release_ids:
-        print(f"{args.manifest} declares no release ids; nothing to fetch")
-        return 0
-    downloads = fetch_csdb(release_ids, cache, force=args.force)
-    index_media(
-        downloads,
-        {e.sha256 for e in entries if fixture(e.sha256, cache) is None},
-        cache,
+    store = fixture_store(cache)
+    wanted = {e.sha256 for e in entries}
+    for sha, path in _indexed(cache, wanted).items():
+        if store.get(sha) is None:
+            store.put_file(path, expected_sha256=sha)
+    store.prime_sources({sha: Entry(sha) for sha in wanted})
+    missing = {sha for sha in wanted if store.get(sha) is None}
+    release_ids = sorted(
+        {
+            e.release_id
+            for e in entries
+            if e.release_id and (args.force or e.sha256 in missing)
+        }
     )
+    if release_ids:
+        downloads = fetch_csdb(release_ids, cache, force=args.force)
+        found = index_media(
+            downloads, missing.difference(d.sha256 for d in downloads), cache
+        )
+        for entry in downloads + found:
+            if entry.sha256 in missing:
+                store.put_file(cache / entry.relpath, expected_sha256=entry.sha256)
+                missing.remove(entry.sha256)
     return _report(entries, cache)
 
 

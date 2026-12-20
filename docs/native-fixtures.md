@@ -69,3 +69,21 @@ pysidtracker fixtures verify <manifest> [--cache DIR]
 ```
 
 `pysid-fixtures` is a thin alias for the same command.
+
+## Prime from a local checkout
+
+```sh
+export FIXTURECACHE_DIR="$HOME/.cache/fixturecache"
+export FIXTURECACHE_SOURCES=/local/upstream
+export FIXTURECACHE_OFFLINE=1
+pysid-fixtures fetch native_fixtures.txt
+pysid-fixtures verify native_fixtures.txt
+```
+
+Fetch imports matching files by SHA-256 from existing indexed paths and local
+trees, then requests only releases with missing pins unless forced. Set
+`FIXTURECACHE_SOURCES` to colon-separated directories containing the actual
+fixture bytes. Filenames can differ. Without `FIXTURECACHE_DIR`, objects live
+in `.fixturecache/` under the native cache. Direct lookups prefer verified
+native paths and fall back to shared objects and local trees. Object paths
+have no filename extension. The manifest command lists indexed CSDB files only.

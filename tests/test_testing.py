@@ -28,26 +28,14 @@ from .helpers import byte_render, zip_bytes
 _SID = b"PSID" + b"\x00" * 60
 
 
-class _FakeResp:
-    def __init__(self, data):
-        self._data = data
-
-    def read(self):
-        return self._data
-
+class _FakeResp(io.BytesIO):
     def geturl(self):
         return "final"
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
 
 
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
-    monkeypatch.setattr(testing.time, "sleep", lambda *_: None)
+    monkeypatch.setattr("time.sleep", lambda *_: None)
 
 
 def _patch_urlopen(monkeypatch, fn):
@@ -75,6 +63,12 @@ def test_fetch_tune_success_and_cache(monkeypatch, tmp_path):
     # Second call is a cache hit: no new download.
     fetch_tune("A/x.sid", cache_dir=tmp_path)
     assert len(calls) == 1
+    replies = [b"", _SID]
+    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(replies.pop(0)))
+    assert fetch_tune("B/y.sid", cache_dir=tmp_path).read_bytes() == _SID
+    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(b""))
+    with pytest.raises(TuneFetchError, match="empty HTTP response"):
+        fetch_tune("C/z.sid", cache_dir=tmp_path, retries=2)
 
 
 def test_fetch_tune_not_sid_raises(monkeypatch, tmp_path):
@@ -160,30 +154,6 @@ def _serve(monkeypatch, blobs):
     return fetched
 
 
-def test_fetch_verified_caches_while_it_verifies(monkeypatch, tmp_path):
-    url = "https://x.example/get.php/1/rel.tar.gz"
-    fetched = _serve(monkeypatch, {url: b"one"})
-    dest = fetch_verified(url, _sha(b"one"), cache_dir=tmp_path)
-    assert dest == tmp_path / "rel.tar.gz" and dest.read_bytes() == b"one"
-    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path) == dest
-    assert len(fetched) == 1
-    dest.write_bytes(b"torn")
-    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path).read_bytes() == b"one"
-    assert len(fetched) == 2
-    with pytest.raises(ChecksumMismatch, match="SHA-256"):
-        fetch_verified(url, _sha(b"two"), cache_dir=tmp_path, name="other")
-    assert not (tmp_path / "other").exists()
-
-
-def test_download_retries_an_empty_body(monkeypatch):
-    replies = [b"", b"data"]
-    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(replies.pop(0)))
-    assert testing._download("http://x/f") == b"data"
-    _patch_urlopen(monkeypatch, lambda *a, **k: _FakeResp(b""))
-    with pytest.raises(TuneFetchError, match="an empty body"):
-        testing._download("http://x/f", retries=2)
-
-
 def _tgz(members, dirs=()):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
@@ -208,11 +178,11 @@ def test_fetch_archive_member_extracts_and_verifies(monkeypatch, tmp_path, pack)
     assert dest == tmp_path / "tune.swm" and dest.read_bytes() == b"tune"
     (tmp_path / "rel.pack").unlink()
     named = fetch_archive_member(*args, cache_dir=tmp_path, name="t-1.swm")
-    assert named.read_bytes() == b"tune" and len(fetched) == 2
+    assert named.read_bytes() == b"tune" and len(fetched) == 1
     assert fetch_archive_member(*args, cache_dir=tmp_path) == dest
-    assert len(fetched) == 2
+    assert len(fetched) == 1
     fetch_archive_member(*args, cache_dir=tmp_path, name="t-2.swm", archive_name="r.z")
-    assert (tmp_path / "r.z").read_bytes() == archive and len(fetched) == 3
+    assert (tmp_path / "r.z").read_bytes() == archive and len(fetched) == 1
     with pytest.raises(TuneFetchError, match="rel/b.swm: SHA-256"):
         fetch_archive_member(
             url, _sha(archive), "rel/b.swm", _sha(b"x"), cache_dir=tmp_path
@@ -228,7 +198,11 @@ def test_fetch_archive_member_rejects_a_directory(monkeypatch, tmp_path):
     _serve(monkeypatch, {"https://x.example/r.tgz": archive})
     with pytest.raises(TuneFetchError, match="not a regular file"):
         fetch_archive_member(
-            "https://x.example/r.tgz", _sha(archive), "rel/sub", "", cache_dir=tmp_path
+            "https://x.example/r.tgz",
+            _sha(archive),
+            "rel/sub",
+            _sha(b""),
+            cache_dir=tmp_path,
         )
 
 
@@ -261,3 +235,56 @@ def test_songlengths_fetched_into_the_cache_once(monkeypatch, tmp_path):
     assert testing.songlengths_root(tmp_path) == tmp_path
     monkeypatch.setenv("HVSC", str(tmp_path / "missing"))
     assert testing.songlengths_root(tmp_path) == tmp_path
+
+
+def test_verified_download_and_offline_priming(tmp_path, monkeypatch):
+    url = "https://x.example/get.php/1/rel.tar.gz"
+    fetched = _serve(monkeypatch, {url: b"one"})
+    dest = fetch_verified(url, _sha(b"one"), cache_dir=tmp_path)
+    assert dest == tmp_path / "rel.tar.gz" and dest.read_bytes() == b"one"
+    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path) == dest
+    assert len(fetched) == 1
+    dest.write_bytes(b"torn")
+    assert fetch_verified(url, _sha(b"one"), cache_dir=tmp_path).read_bytes() == b"one"
+    assert len(fetched) == 1
+    with pytest.raises(ChecksumMismatch, match="SHA-256"):
+        fetch_verified(url, _sha(b"two"), cache_dir=tmp_path, name="other")
+    assert not (tmp_path / "other").exists()
+
+    tree = tmp_path / "upstream"
+    tree.mkdir()
+    (tree / "renamed").write_bytes(b"from checkout")
+    monkeypatch.setenv("FIXTURECACHE_SOURCES", str(tree))
+    monkeypatch.setenv("FIXTURECACHE_DIR", str(tmp_path / "shared"))
+    monkeypatch.setenv("FIXTURECACHE_OFFLINE", "1")
+    _patch_urlopen(monkeypatch, lambda *a, **k: pytest.fail("unexpected request"))
+    url = "https://csdb.dk/archive.zip"
+    sha = _sha(b"from checkout")
+    member = fetch_archive_member(
+        url, _sha(b"unavailable"), "sub/song", sha, cache_dir=tmp_path / "one"
+    )
+    assert member.read_bytes() == b"from checkout"
+    (tree / "renamed").unlink()
+    assert (
+        fetch_verified(url, sha, cache_dir=tmp_path / "two").read_bytes()
+        == member.read_bytes()
+    )
+    with pytest.raises(TuneFetchError):
+        fetch_verified(url, _sha(b"absent"), cache_dir=tmp_path / "two")
+    with pytest.raises(TuneFetchError, match="offline"):
+        fetch_tune("song.sid", cache_dir=tmp_path / "two")
+
+
+def test_existing_archive_offline(tmp_path, monkeypatch):
+    archive = zip_bytes({"sub/item": b"music"})
+    (tmp_path / "old.zip").write_bytes(archive)
+    monkeypatch.setenv("FIXTURECACHE_OFFLINE", "1")
+    path = fetch_archive_member(
+        "https://host/download",
+        _sha(archive),
+        "sub/item",
+        _sha(b"music"),
+        archive_name="old.zip",
+        cache_dir=tmp_path,
+    )
+    assert path.read_bytes() == b"music"

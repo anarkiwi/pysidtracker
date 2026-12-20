@@ -63,7 +63,7 @@ def test_hvsc_fixture_resolves_local(run, pytester, tmp_path, monkeypatch, env, 
 
 
 def test_hvsc_fixture_raises_when_unreachable(run, monkeypatch):
-    monkeypatch.setattr(testing.time, "sleep", lambda *_: None)
+    monkeypatch.setattr("time.sleep", lambda *_: None)
     monkeypatch.setattr(testing.urllib.request, "urlopen", _offline)
     run(
         """

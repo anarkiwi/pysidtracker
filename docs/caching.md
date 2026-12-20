@@ -24,11 +24,29 @@ before the cache, not cache locations.
 
 ## Downloads
 
-All fetches share one path (`testing._fetch`): transient failures and empty
+HTTP downloads use pyfixturecache. Transient failures and empty
 `200` bodies retry with backoff, and requests to a `HOST_INTERVAL` host (CSDB)
-are serialised machine-wide, spaced by its interval, so parallel test workers
-never trip CSDB's throttling. A pinned file downloads once under a lock beside
-it; `fetch_csdb` holds the native cache's lock.
+are serialised across processes sharing a user and temporary directory, spaced by its interval, so parallel test workers
+never trip CSDB's throttling. Pinned objects use per-digest locks in the shared store and `fetch_csdb` holds the native cache's lock.
+
+## Local priming
+
+Pinned downloads, archive members and native manifests use pyfixturecache.
+Set these variables before running the usual fixture commands or tests.
+
+```sh
+export FIXTURECACHE_DIR="$PWD/.tunecache/objects"
+export FIXTURECACHE_SOURCES=/local/upstream:/local/backup
+export FIXTURECACHE_OFFLINE=1
+pysid-fixtures fetch tests/fixtures/native.txt
+```
+
+The source trees may contain renamed files, an unpacked archive member or a
+pinned archive. Files are matched by SHA-256. Without `FIXTURECACHE_DIR`,
+each archive or native cache has a private `.fixturecache` subdirectory.
+Named copies remain available to callers. A valid legacy archive can supply
+new members offline. Use `$HVSC` and `$C64_ROMS` for unpinned domain sources.
+The offline switch covers the shared fixture HTTP transport, not external tools.
 
 ## CI
 

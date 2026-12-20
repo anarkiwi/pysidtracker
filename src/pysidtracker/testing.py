@@ -20,31 +20,30 @@ mirror" logic. This module is that shared core:
   ``tune_id`` / ``tune_path`` fixtures (pytest is imported lazily, so importing
   this module without pytest still works).
 
-Pure stdlib (plus an optional lazy pytest import), so it ships in the wheel.
+Fixture storage and HTTP transport use pyfixturecache.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
-import contextlib
-import fcntl
 import functools
 import hashlib
-import http.client
 import io
 import json
 import os
 import sys
-import tarfile
 import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Mapping, Optional, Tuple
+
+from fixturecache import Cache, Entry, MissingFixture
+from fixturecache.fetch import download
+from fixturecache.manifest import digest
 
 from .d64 import D64File, read_d64
 from .errors import IncompleteComparison, SidError
@@ -67,8 +66,6 @@ from .oracle import (
 
 # Public HVSC mirror. Override with ``$HVSC_MIRROR``.
 DEFAULT_MIRROR = "https://hvsc.brona.dk/HVSC/C64Music"
-# Retried download failures (an HTTPError other than 404 is a URLError).
-_TRANSIENT = (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException)
 _USER_AGENT = "pysidtracker/fetch"
 # Hosts whose requests every process on the machine serialises, at least this
 # many seconds apart: CSDB answers concurrent requests with empty bodies.
@@ -206,60 +203,28 @@ def fetch_tune(
     return dest
 
 
-@contextlib.contextmanager
-def _host_slot(url: str):
-    """Hold ``url``'s host slot: requests to a :data:`HOST_INTERVAL` host from
-    every process on this machine run one at a time, that interval apart."""
-    host = (urllib.parse.urlparse(url).hostname or "").removeprefix("www.")
-    interval = HOST_INTERVAL.get(host)
-    if interval is None:
-        yield
-        return
-    path = Path(tempfile.gettempdir()) / f"pysidtracker-{host}.lock"
-    with open(path, "a+", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        lock.seek(0)
-        try:
-            last = float(lock.read() or 0)
-        except ValueError:
-            last = 0.0
-        time.sleep(max(0.0, last + interval - time.time()))
-        try:
-            yield
-        finally:
-            lock.seek(0)
-            lock.truncate()
-            lock.write(repr(time.time()))
+def fixture_store(cache_dir):
+    """Resolve verified objects alongside named fixtures or in a shared store."""
+    return Cache(
+        os.environ.get("FIXTURECACHE_DIR") or Path(cache_dir) / ".fixturecache",
+        intervals=HOST_INTERVAL,
+    )
 
 
 def _fetch(url: str, *, retries: int = 4, user_agent=_USER_AGENT) -> Tuple[str, bytes]:
-    """``(final_url, body)`` of ``url``: the one download path every fetch uses.
-
-    Transient failures retry with exponential backoff; an empty body is
-    transient, as a throttling server (CSDB) answers 200 with none. Requests to
-    a :data:`HOST_INTERVAL` host are serialised machine-wide (:func:`_host_slot`).
-    """
-    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
-    last_err = None
-    for attempt in range(retries):
-        try:
-            with (
-                _host_slot(url),
-                urllib.request.urlopen(req, timeout=60) as resp,  # nosec B310
-            ):
-                final, data = resp.geturl(), resp.read()
-            if data:
-                return final, data
-            last_err = "an empty body"
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                raise TuneFetchError(f"{url}: not found") from exc
-            last_err = exc
-        except _TRANSIENT as exc:
-            last_err = exc
-        if attempt + 1 < retries:
-            time.sleep(min(2**attempt, 5))
-    raise TuneFetchError(f"{url}: unreachable after {retries} attempts ({last_err})")
+    """Return the final URL and body using the shared throttled transport."""
+    if os.getenv("FIXTURECACHE_OFFLINE", "").lower() in ("1", "yes", "true", "on"):
+        raise TuneFetchError(f"{url}: offline")
+    body = io.BytesIO()
+    try:
+        final = download(
+            url, body, retries=retries, user_agent=user_agent, intervals=HOST_INTERVAL
+        )
+    except OSError as exc:
+        if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+            raise TuneFetchError(f"{url}: not found") from exc
+        raise TuneFetchError(f"{url}: unreachable ({exc})") from exc
+    return final, body.getvalue()
 
 
 def _download(url: str, *, retries: int = 4) -> bytes:
@@ -267,44 +232,47 @@ def _download(url: str, *, retries: int = 4) -> bytes:
     return _fetch(url, retries=retries)[1]
 
 
-def _sha256_file(path: Path) -> Optional[str]:
-    """The SHA-256 hex digest of ``path``, or ``None`` when it is not a file."""
-    if not path.is_file():
-        return None
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def _verified(data: bytes, sha256: str, what: str) -> bytes:
-    """``data``, raising :class:`ChecksumMismatch` unless its SHA-256 is ``sha256``."""
-    got = hashlib.sha256(data).hexdigest()
-    if got != sha256:
-        raise ChecksumMismatch(f"{what}: SHA-256 {got}, expected {sha256}")
-    return data
+def _named_fixture(cache_dir, entry, name, archive_name=None):
+    directory = Path(cache_dir if cache_dir is not None else default_cache("archives"))
+    dest = directory / name
+    if dest.is_file() and digest(dest) == entry.sha256:
+        return dest
+    store = fixture_store(directory)
+    if entry.archive:
+        archive = directory / (
+            archive_name
+            or PurePosixPath(urllib.parse.urlparse(entry.archive).path).name
+        )
+        archive_valid = archive.is_file() and digest(archive) == entry.archive_sha256
+        if archive_valid and not store.get(entry.archive_sha256):
+            store.put_file(archive, entry.archive_sha256)
+    try:
+        path = store.resolve(entry)
+    except MissingFixture as exc:
+        raise TuneFetchError(str(exc)) from exc
+    except ValueError as exc:
+        if isinstance(exc.__cause__, KeyError):
+            raise exc.__cause__ from exc
+        if "SHA-256" in str(exc):
+            raise ChecksumMismatch(
+                f"{entry.member or name}: SHA-256 mismatch ({exc})"
+            ) from exc
+        raise TuneFetchError(str(exc)) from exc
+    if entry.archive and not archive_valid:
+        cached = store.get(entry.archive_sha256)
+        if cached:
+            _atomic_write(archive, cached.read_bytes())
+    _atomic_write(dest, path.read_bytes())
+    return dest
 
 
 def fetch_verified(url: str, sha256: str, *, cache_dir=None, name=None) -> Path:
-    """``url`` cached as ``cache_dir/name`` (default the URL's file name).
-
-    ``cache_dir`` defaults to ``default_cache("archives")``.
-
-    A cached copy is reused while its SHA-256 is ``sha256``; otherwise ``url`` is
-    downloaded (retrying transient failures), verified and written atomically.
-    Concurrent callers (xdist workers) serialise on a lock beside the file, so
-    one downloads and the rest reuse its copy.
-    """
-    cache_dir = cache_dir if cache_dir is not None else default_cache("archives")
-    dest = Path(cache_dir) / (
-        name or PurePosixPath(urllib.parse.urlparse(url).path).name
+    """Return a named copy of a verified download or locally primed object."""
+    return _named_fixture(
+        cache_dir,
+        Entry(sha256, sources=(url,)),
+        name or PurePosixPath(urllib.parse.urlparse(url).path).name,
     )
-    if _sha256_file(dest) == sha256:
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with open(dest.with_name(f".{dest.name}.lock"), "w", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if _sha256_file(dest) != sha256:
-            _atomic_write(dest, _verified(_download(url), sha256, url))
-    return dest
 
 
 def fetch_archive_member(
@@ -317,31 +285,11 @@ def fetch_archive_member(
     name=None,
     archive_name=None,
 ) -> Path:
-    """``member`` of the zip or tar archive at ``url``, cached as ``cache_dir/name``.
-
-    ``cache_dir`` defaults to ``default_cache("archives")`` and ``name`` to the
-    member's file name. The archive is
-    :func:`fetch_verified` (as ``archive_name``, for a URL whose path does not name
-    the file) against ``sha256`` and the member against
-    ``member_sha256``; a cached member that verifies is returned without the
-    archive.
-    """
-    cache_dir = cache_dir if cache_dir is not None else default_cache("archives")
-    dest = Path(cache_dir) / (name or PurePosixPath(member).name)
-    if _sha256_file(dest) == member_sha256:
-        return dest
-    archive = fetch_verified(url, sha256, cache_dir=cache_dir, name=archive_name)
-    if zipfile.is_zipfile(archive):
-        with zipfile.ZipFile(archive) as zf:
-            data = zf.read(member)
-    else:
-        with tarfile.open(archive) as tf:
-            src = tf.extractfile(member)
-            if src is None:
-                raise TuneFetchError(f"{member}: not a regular file in {archive.name}")
-            data = src.read()
-    _atomic_write(dest, _verified(data, member_sha256, member))
-    return dest
+    """Resolve a pinned member directly or from a verified archive."""
+    entry = Entry(member_sha256, archive=url, archive_sha256=sha256, member=member)
+    return _named_fixture(
+        cache_dir, entry, name or PurePosixPath(member).name, archive_name
+    )
 
 
 def _d64_from_zip(blob: bytes, member: Optional[str]) -> bytes:
