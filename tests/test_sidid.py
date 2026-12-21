@@ -1,5 +1,6 @@
 """Pure-Python SIDId: cfg parsing, first-match semantics, bundled cfg and CLI."""
 
+import json
 import re
 
 import pytest
@@ -54,3 +55,33 @@ def test_threads_scan_matches_processes(cfg, tmp_path, capsys):
         sidid.main([str(root), "--cfg", str(cfg), "--jobs", "2"] + mode)
         out[bool(mode)] = capsys.readouterr().out
     assert out[True] == out[False] and "GoatTracker_V2.x" in out[True]
+
+
+def test_match_evidence(cfg):
+    sigs = sidid.sidid_signatures(cfg)
+    second = bytes.fromhex("ee20d0")
+    data = second + GT_CODE + bytes.fromhex("a9008d")
+    hits = list(sidid.matches(data, sigs))
+    assert hits == [
+        ("Other_Player", 1, len(second) + len(GT_CODE), 3),
+        ("GoatTracker_V2.x", 1, len(second), len(GT_CODE)),
+    ]
+    assert list(sidid.matches(second, sigs)) == [("GoatTracker_V2.x", 2, 0, 3)]
+
+
+def test_json_index(cfg, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "hit.sid").write_bytes(GT_CODE + bytes.fromhex("a9008d"))
+    (tmp_path / "none.sid").write_bytes(b"")
+    result = tmp_path / "index.json"
+    args = [".", "--jobs", "1", "--cfg", str(cfg), "--json", str(result), "-m"]
+    assert sidid.main(args) == 0
+    expected = {
+        str(tmp_path / "hit.sid"): ["Other_Player", "GoatTracker_V2.x"],
+        str(tmp_path / "none.sid"): [],
+    }
+    assert json.loads(result.read_text()) == expected
+    assert "none.sid\t*Unidentified*" in capsys.readouterr().out
+    assert sidid.main([*args, "--player", "goat"]) == 0
+    expected[str(tmp_path / "hit.sid")] = ["GoatTracker_V2.x"]
+    assert json.loads(result.read_text()) == expected
