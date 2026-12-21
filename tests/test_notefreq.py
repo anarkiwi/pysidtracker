@@ -24,12 +24,6 @@ def test_table_lengths():
         assert len(table) == 96
 
 
-def test_octave_ramp_is_monotonic():
-    assert is_octave_ramp(PAL_FREQ_HI)
-    assert not is_octave_ramp([0, 0, 0])
-    assert not is_octave_ramp([1, 3, 2])  # decreasing
-
-
 def test_ntsc_higher_than_pal():
     # A faster clock yields a smaller register for the same pitch.
     assert NoteFreqTable.ntsc().freq(49) < NoteFreqTable.pal().freq(49)
@@ -73,3 +67,6 @@ def test_frequency_lanes():
     assert frequency_span(PAL_FREQ_LO, PAL_FREQ_HI[:23]) is None
     with pytest.raises(ValueError):
         frequency_span(data, data, stride=0)
+    assert is_octave_ramp(PAL_FREQ_HI)
+    assert not is_octave_ramp([0, 0, 0])
+    assert not is_octave_ramp([1, 3, 2])  # decreasing
