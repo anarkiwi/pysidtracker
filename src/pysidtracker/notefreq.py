@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
+import numpy as np
 from vagrant_moses.memmap import NTSC, PAL
 
 from .codescan import find_code_all
@@ -120,3 +121,55 @@ def locate_note_freq(
             lo = list(image.slice(hi_addr + length, length))
             return NoteFreqTable(hi=hi, lo=lo, addr=hi_addr)
     return None
+
+
+@dataclass(frozen=True)
+class FrequencySpan:
+    """A contiguous run of matched notes, indexed from the supplied lane starts."""
+
+    start: int
+    count: int
+    high_ramp: bool
+
+    @property
+    def octave_checks(self) -> int:
+        """Number of semitone pairs one octave apart."""
+        return self.count - 12
+
+
+def frequency_span(
+    low: bytes,
+    high: bytes,
+    *,
+    stride: int = 1,
+    low_offset: int = 0,
+    high_offset: int = 0,
+) -> Optional[FrequencySpan]:
+    """Longest ascending frequency run with rounded octave doubling in all pitch classes.
+
+    Use the same buffer twice for interleaved records. Offsets are in bytes and
+    stride is the positive byte distance between successive notes. The first
+    longest span wins. Octave evidence does not establish the table's purpose.
+    """
+    if stride <= 0 or min(low_offset, high_offset) < 0:
+        raise ValueError("require a positive stride and nonnegative offsets")
+    lo = np.frombuffer(low, dtype=np.uint8)[low_offset::stride]
+    hi = np.frombuffer(high, dtype=np.uint8)[high_offset::stride]
+    n = min(lo.size, hi.size)
+    if n < 24:
+        return None
+    words = (hi[:n].astype(np.int32) << 8) | lo[:n]
+    # Prefix counts identify octave windows crossing a non-increasing edge.
+    breaks = np.cumsum(np.diff(words, prepend=0) <= 0)
+    fits = (words[:-12] > 0) & (breaks[12:] == breaks[:-12])
+    fits &= np.abs(words[12:] - 2 * words[:-12]) <= 1
+    edges = np.flatnonzero(np.diff(fits, prepend=False, append=False))
+    lengths = edges[1::2] - edges[::2]
+    if not lengths.size or lengths.max() < 12:
+        return None
+    longest = lengths.argmax()
+    start = int(edges[2 * longest])
+    count = int(lengths[longest]) + 12
+    return FrequencySpan(
+        start, count, is_octave_ramp(hi[start : start + count].tolist())
+    )
