@@ -286,11 +286,20 @@ A pure-Python [SIDId](https://github.com/cadaver/sidid): players are tried in
 ```bash
 pysidid $HVSC                       # path<TAB>player, tallies on stderr
 pysidid $HVSC --player goattracker  # only matching players
+pysidid "$HVSC" -m --json players.json
 pysidid tune.sid -m                 # every matching player (SIDId -m)
 ```
 
 `identify(data)` / `identify_all(data)` return the first / every matching
 player name for bytes, using the bundled signatures unless `sigs` are passed.
+
+`matches(data, sigs=None)` yields the name, one-based signature number,
+zero-based byte offset and match length for each matching player in config
+order. The offset is relative to the input buffer.
+
+`--json FILE` writes a mapping from resolved file paths to lists of names
+after filtering. A file with no matches gets an empty list. Use `-m` for
+all matching players. The tab-separated output and tallies are unchanged.
 
 `scan(paths, jobs, cfg=None, multi=False)` identifies `.sid` files in parallel and
 yields `(path, names)` in input order (`names` empty when unidentified); the CLI

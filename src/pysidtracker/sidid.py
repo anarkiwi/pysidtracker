@@ -6,12 +6,14 @@ Faithful to cadaver's SIDId semantics (players in cfg order, first match wins;
 
 import argparse
 import functools
+import json
 import os
 import re
 import sys
 from collections import Counter
 from importlib import resources
 from pathlib import Path
+from typing import NamedTuple
 
 DEFAULT_CFG = resources.files(__package__) / "data" / "sidid.cfg"
 UNIDENTIFIED = "*Unidentified*"
@@ -45,20 +47,33 @@ def default_signatures():
     return sidid_signatures()
 
 
-def _players(data, sigs):
-    """The players (cfg order) with a signature in ``data``, lazily."""
-    sigs = default_signatures() if sigs is None else sigs
-    return (n for n, regs in sigs if any(r.search(data) for r in regs))
+class Match(NamedTuple):
+    """A player's first matching signature, numbered from one in config order."""
+
+    name: str
+    signature: int
+    offset: int
+    length: int
+
+
+def matches(data, sigs=None):
+    """Yield one match per player with byte offsets relative to the supplied data."""
+    for name, patterns in default_signatures() if sigs is None else sigs:
+        for index, pattern in enumerate(patterns, 1):
+            hit = pattern.search(data)
+            if hit:
+                yield Match(name, index, hit.start(), hit.end() - hit.start())
+                break
 
 
 def identify_all(data, sigs=None):
     """Every player (cfg order) with a signature in ``data``: SIDId ``-m``."""
-    return list(_players(data, sigs))
+    return [hit.name for hit in matches(data, sigs)]
 
 
 def identify(data, sigs=None):
     """SIDId's report: the first player in cfg order with a signature in ``data``."""
-    return next(_players(data, sigs), None)
+    return next((hit.name for hit in matches(data, sigs)), None)
 
 
 def sid_paths(paths):
@@ -109,6 +124,12 @@ def main(argv=None):
     ap.add_argument("--player", help="only players matching this regex")
     ap.add_argument("-m", "--multi", action="store_true", help="every match")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument(
+        "--json",
+        type=Path,
+        metavar="FILE",
+        help="save resolved paths and matching names",
+    )
     ap.add_argument("--threads", action="store_true", help=THREADS_HELP)
     a = ap.parse_args(argv)
     # pylint: disable-next=import-outside-toplevel
@@ -118,13 +139,17 @@ def main(argv=None):
     paths = list(sid_paths(a.paths))
     want = re.compile(a.player or "", re.I)
     tally = Counter()
+    report = {}
     hits = scan(paths, a.jobs, a.cfg, a.multi)
     for path, names in tqdm(hits, total=len(paths), unit="sid"):
-        for name in [n for n in names if want.search(n)] or (
-            [] if a.player else [UNIDENTIFIED]
-        ):
+        selected = [name for name in names if want.search(name)]
+        if a.json:
+            report[str(path.resolve())] = selected
+        for name in selected or ([] if a.player else [UNIDENTIFIED]):
             tally[name] += 1
             print(f"{path}\t{name}")
+    if a.json:
+        a.json.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     for name, n in tally.most_common():
         print(f"{n:7d} {name}", file=sys.stderr)
     return 0
