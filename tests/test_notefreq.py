@@ -11,7 +11,7 @@ from pysidtracker import (
     SidImage,
     locate_note_freq,
 )
-from pysidtracker.notefreq import is_octave_ramp
+from pysidtracker.notefreq import frequency_span, is_octave_ramp
 
 from .helpers import build_prg
 
@@ -59,3 +59,17 @@ def test_locate_note_freq():
 def test_locate_note_freq_absent():
     image = SidImage.from_prg(build_prg(b"\xea" * 32, load=0x1000))
     assert locate_note_freq(image) is None
+
+
+def test_frequency_lanes():
+    """The high lane precedes the low lane with padding and an incomplete tail."""
+    records = b"".join(bytes((h, 42, l, 7)) for h, l in zip(PAL_FREQ_HI, PAL_FREQ_LO))
+    data = bytes(4) + records + bytes(3)
+    span = frequency_span(data, data, stride=4, low_offset=2)
+    assert (span.start, span.count, span.octave_checks) == (1, 96, 84)
+    assert span.high_ramp
+    assert frequency_span(NTSC_FREQ_LO, NTSC_FREQ_HI).count == 96
+    assert frequency_span(PAL_FREQ_HI, PAL_FREQ_LO) is None
+    assert frequency_span(PAL_FREQ_LO, PAL_FREQ_HI[:23]) is None
+    with pytest.raises(ValueError):
+        frequency_span(data, data, stride=0)

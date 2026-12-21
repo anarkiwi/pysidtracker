@@ -304,7 +304,7 @@ if TYPE_CHECKING:
         python_side,
     )
 
-__version__ = "0.77.0"
+__version__ = "0.78.0"
 
 __all__ = [
     "add_slots",
