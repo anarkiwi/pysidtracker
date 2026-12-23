@@ -4,8 +4,6 @@ The default (hermetic) run never touches the network: vagrant-moses' download is
 monkeypatched. The ``roms``-marked tests fetch the real ROMs in their own CI job.
 """
 
-import hashlib
-
 import pytest
 from vagrant_moses import roms as vm_roms
 
@@ -16,10 +14,6 @@ from pysidtracker.roms import (
     fetch_rom,
 )
 
-FAKE = {
-    name: bytes((i + 1,)) * spec.size for i, (name, spec) in enumerate(ROMS.items())
-}
-
 
 @pytest.fixture(autouse=True)
 def _no_local(monkeypatch):
@@ -27,28 +21,11 @@ def _no_local(monkeypatch):
     monkeypatch.delenv("C64_ROM_MIRROR", raising=False)
 
 
-@pytest.fixture
-def served(monkeypatch):
-    """Serve the fake ROM bytes under their real checksums; record the URLs."""
-    for name, data in FAKE.items():
-        monkeypatch.setitem(
-            ROMS, name, ROMS[name]._replace(sha256=hashlib.sha256(data).hexdigest())
-        )
-    calls = []
-
-    def fake(url, **_kw):
-        calls.append(url)
-        return next(FAKE[n] for n, spec in ROMS.items() if url.endswith(spec.filename))
-
-    monkeypatch.setattr(vm_roms, "_download", fake)
-    return calls
-
-
 def _offline(monkeypatch):
-    def boom(url, **_kw):
-        raise vm_roms.RomFetchError(f"{url}: offline")
+    def boom(_store, entry):
+        raise OSError(f"{entry.sources[0]}: offline")
 
-    monkeypatch.setattr(vm_roms, "_download", boom)
+    monkeypatch.setattr(vm_roms.Cache, "resolve", boom)
 
 
 def test_rom_errors_are_sid_errors_and_vagrant_moses_errors(monkeypatch, tmp_path):

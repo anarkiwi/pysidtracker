@@ -8,6 +8,7 @@ from pypsid import pack_multi_sid_config
 
 from pysidtracker import irqhost
 from pysidtracker.errors import SidParseError
+from pysidtracker.image import SidImage
 from pysidtracker.irqhost import (
     InterruptHost,
     InterruptPlayer,
@@ -65,7 +66,7 @@ def test_trace_matches_the_recorded_oracle(name):
     host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS)
     end = host.start + tunes.FIXTURE_CYCLES
     host.run(end + 1 - host.cycle)
-    assert [r for r in host.rows() if r.cycle <= end] == want
+    assert [r for r in irqhost.to_rows(host.raw) if r.cycle <= end] == want
 
 
 def _loop_gaps(src):
@@ -99,6 +100,7 @@ def test_unplayable_images_are_rejected(data, match):
 
 def test_clock_follows_the_header_or_the_override():
     data = tunes.build("ntsc_raster")
+    assert irqhost._resolve_ntsc(SidImage.from_sid(data), "pal") == (False, True)
     assert InterruptHost(data).clock_hz == mm.NTSC.clock_hz
     assert InterruptHost(data, clock="pal").clock_hz == mm.PAL.clock_hz
     with pytest.raises(ValueError):

@@ -5,6 +5,7 @@ from collections import deque
 import re
 
 import pytest
+from vagrant_moses import machine as vagrant_machine
 import z3
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -651,7 +652,7 @@ def test_spec_player_traps_entries_under_the_interrupt_host(container, monkeypat
 def _spinning_player(backend_native, monkeypatch):
     """A play-0 tune whose init never returns; its IRQ calls the entry."""
     monkeypatch.setattr(irqhost, "poweron_writes", lambda: None)
-    monkeypatch.setattr(irqhost.vagrant_machine, "NATIVE", backend_native)
+    monkeypatch.setattr(vagrant_machine, "NATIVE", backend_native)
     src = HOSTED.replace("  CLI\n  RTS", "  CLI\nspin: JMP spin")
     code, labels = assemble(src, 0x1000)
     data = build_psid(code, 0x1000, init=labels["init"], play=0, magic=b"RSID")
