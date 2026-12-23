@@ -79,9 +79,17 @@ devices into it and logs the machine's interrupt events as sidtrace rows.
   cycles. Writes to I/O land on their bus cycle, read-modify-write
   instructions writing the unmodified value first.
 - **SID** writes are logged when the value changes (as sidtrace logs them);
-  reads come from pylibresidfp chips fed every write (`emu.SidReads`), so osc3, env3
-  and the bus value of write-only registers match. Second and third SIDs map at
-  their header addresses.
+  the native machine clocks its own reSIDfp chips for osc3 and env3 and
+  models the bus value on reads of write-only registers. Extra SIDs map at
+  their header addresses in the order the file specifies.
+
+## Host API
+
+`InterruptHost` adapts SID containers and mutable `SidImage` buffers to
+`vagrant_moses.sidhost.InterruptHost`. Use `resolve_ntsc(image, clock)` for the
+machine and tune clock flags. Use `boot(machine, image, subtune, tune_ntsc, poweron)`
+to install a tune onto an existing machine with custom devices. The result
+is the reset cycle and idle PC. Subtunes are zero-based.
 
 ## Rows and framing
 

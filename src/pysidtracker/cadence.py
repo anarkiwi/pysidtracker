@@ -15,6 +15,7 @@ from typing import Optional, Tuple, Union
 from vagrant_moses import memmap as mm
 from vagrant_moses.sidorder import REGS
 from vagrant_moses.c64 import dispatch_vector
+from vagrant_moses.sidhost import driver_base, iomap, resolve_ntsc
 from pypsid import RSID_MAGIC
 from jennings.devices.mpu6502 import Breakpoints
 
@@ -22,7 +23,6 @@ from . import registers as reg
 from .emu import access_cycle, live_ram, wire_mpu
 from .errors import EmulatorUnavailable, SidParseError
 from .image import SidImage
-from .poweron import psid_init_bank
 
 # A CIA Timer-A latch below this is a lo-byte-only artefact, not a play period.
 _MIN_CIA_LATCH = 0x100
@@ -85,40 +85,6 @@ class Cadence:
     def calls_per_second(self) -> float:
         """The play-call rate in Hz."""
         return self.calls_per_frame * self.clock_hz / self.frame_cycles
-
-
-def _resolve_standard(image: SidImage, clock: Optional[str]) -> bool:
-    """True for NTSC: an explicit ``clock``, else the header clock bits, else PAL."""
-    if clock is not None:
-        key = clock.strip().upper()
-        if key not in ("PAL", "NTSC"):
-            raise ValueError(f"clock must be 'PAL' or 'NTSC', got {clock!r}")
-        return key == "NTSC"
-    return image.header is not None and (image.header.flags >> 2) & 3 == 0b10
-
-
-def _iomap(header, addr: int) -> int:
-    """psiddrv's ``$01`` bank value for code at ``addr`` (0: real C64 environment)."""
-    if not header.is_psid or addr == 0:
-        return 0
-    return psid_init_bank(addr)
-
-
-def _driver_base(image: SidImage) -> int:
-    """The page psiddrv relocates itself to.
-
-    The header's free page (PSID v2+), else the first page outside the tune and
-    BASIC ROM.
-    """
-    first, last = image.load >> 8, (image.end - 1) >> 8
-    page = image.container[0x78] if image.header.version >= 2 else 0
-    if page in (0, 0xFF):
-        page = next(
-            p
-            for p in range(4, 0xD0)
-            if not first <= p <= last and not 0xA0 <= p <= 0xBF
-        )
-    return page << 8
 
 
 def _kernal_exit(pc: int) -> int:
@@ -257,7 +223,7 @@ class _Machine:
         self.passthrough = (mm.VIC_CONTROL_1, mm.VIC_RASTER)
         self.passthrough += (mm.SID_BASE + 0x1B, mm.SID_BASE + 0x1C)
         self.span = slice(image.load, image.end)
-        self.base = _driver_base(image)
+        self.base = driver_base(image.header, image.end - image.load)
 
     def _sid(self, addr, _value):
         if self.handlers[-1] and self.bus.io:
@@ -320,7 +286,7 @@ class _Machine:
         """Seed psiddrv's cold-start state for ``subtune`` and install its stubs."""
         base, ram = self.base, self.ram
         init = header.init_address or header.real_load_address
-        initiomap, playiomap = _iomap(header, init), _iomap(header, header.play_address)
+        initiomap, playiomap = iomap(header, init), iomap(header, header.play_address)
         clock_bits = (header.flags >> 2) & 3
         tune_ntsc = ntsc if clock_bits in (0, 3) else clock_bits == 2
         tune = bytes(ram[self.span])
@@ -597,8 +563,8 @@ def playroutine_cadence(
     """Derive the play-routine :class:`Cadence` from the tune's interrupt programming.
 
     Seeds sidplayfp's PSID driver state and runs the tune, raising and taking
-    interrupts, until ``frames`` frames after init idles (or ``max_cycles``); the
-    last ``frames - 1`` are measured. ``clock`` overrides the header clock bits.
+    interrupts, for up to ``frames`` frames after init idles or ``max_cycles``.
+    Cadence excludes the first frame. ``clock`` overrides the header clock bits.
 
     Raises:
       EmulatorUnavailable: jennings is missing.
@@ -612,7 +578,7 @@ def playroutine_cadence(
     header = image.header
     if header is None:
         raise SidParseError("cannot derive a cadence: image has no SID header")
-    ntsc = _resolve_standard(image, clock)
+    ntsc, _ = resolve_ntsc(header, clock)
     machine = _Machine(image, ntsc, max_cycles)
     machine.driver(header, subtune, ntsc)
     end = machine.execute(frames)

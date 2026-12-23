@@ -105,11 +105,7 @@ def test_c64_roms_fixture_resolves_local_and_skips_what_is_missing(
         "kernal",
         ROMS["kernal"]._replace(sha256=hashlib.sha256(kernal).hexdigest()),
     )
-    monkeypatch.setattr(
-        vm_roms,
-        "_download",
-        lambda url, **k: (_ for _ in ()).throw(vm_roms.RomFetchError("offline")),
-    )
+    monkeypatch.setattr(vm_roms.Cache, "resolve", _offline)
     run(
         """
         import pytest

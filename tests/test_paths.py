@@ -227,12 +227,25 @@ def test_py_bare_callable_and_explicit_roots(tmp_path):
         [src.arc_key(2, 3), src.arc_key(2, 4)]
     )
 
+    name = "<condition>"
+    text = (
+        "def f_tick(out, t):\n    if (t == 0\n        or t == 1):\n        out[4] = 1\n"
+    )
+    subject = paths.PySubject(
+        lambda: Generated(name, text), cell=_regs, sources={name: text}
+    )
+    trace = paths.py_paths(subject, 3)
+    expected = paths.py_universe([name], {name: text})
+    assert len(expected) == 2
+    assert {n for n in trace.names if n.startswith("edge:")} == set(expected)
+
 
 HVSC_TUNE = "/scratch/datasets/hvsc/C64Music/DEMOS/0-9/2hero.sid"
 
 
 @pytest.mark.skipif(not os.path.exists(HVSC_TUNE), reason="no local HVSC")
-def test_real_goattracker_tune():
+def test_real_goattracker_tune(monkeypatch):
+    monkeypatch.setenv("PYSIDTRACKER_SPEC_NATIVE", "0")
     sid = pytest.importorskip("pygoattracker.sid")
     with open(HVSC_TUNE, "rb") as fh:
         data = fh.read()
@@ -243,7 +256,10 @@ def test_real_goattracker_tune():
     py = paths.py_paths(lambda: sid.decompile_sid(data, subtune=0).player(), frames)
     fresh = sid.decompile_sid(data, subtune=0).player()
     assert np.array_equal(py.grid, np.asarray(fresh.render_grid(frames)))
-    assert (py.sites >= 0).all()
+    reference = sid.decompile_sid(data, subtune=0).player()
+    for row in py.sites:
+        reference.play_frame()
+        assert set(np.flatnonzero(row >= 0)) == {reg for reg, _ in reference.writes}
     assert {n for n in py.names if n.startswith("edge:")} <= set(
         paths.py_universe(py.roots)
     )

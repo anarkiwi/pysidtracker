@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.78.0"
+version = "0.79.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -44,10 +44,10 @@ dependencies = [
   "jennings>=0.42.0",
   "cloudchaymber>=0.13.0",
   "dejennings>=0.3.1",
-  "pypsid>=0.1.0",
+  "pypsid>=0.1.1",
   "pydexomizer>=0.1.3",
   "pylibresidfp>=0.1.0",
-  "vagrant-moses[cpu]>=0.33.1",
+  "vagrant-moses[cpu]>=0.58.0",
   "numpy>=1.23",
   "scipy>=1.10",
   "networkx>=3",
@@ -128,7 +128,7 @@ minversion = "7.0"
 testpaths = ["tests"]
 # Oracle comparison tests need Docker + network; run them in a dedicated CI job
 # via ``-m oracle`` (they are excluded from the default coverage matrix run).
-addopts = "-ra -n auto -m 'not oracle and not exomizer and not roms'"
+addopts = "-ra -n auto --dist=worksteal -m 'not oracle and not exomizer and not roms'"
 # pyteastrainer: findings accepted today; only new redundancy fails ``--strain``.
 strain_baseline = "strain-baseline.json"
 # Every test runs under the autouse native/python backend fixture: one row per test.

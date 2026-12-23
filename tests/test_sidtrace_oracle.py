@@ -84,12 +84,6 @@ def _zst(text: str) -> bytes:
     return zstandard.ZstdCompressor().compress(text.encode("utf-8"))
 
 
-def test_read_sidtrace_skips_blank_and_header(tmp_path):
-    path = tmp_path / "t.csv"
-    path.write_text(_HEADER + "\n\n100,,,,0,0,1\n")
-    assert read_sidtrace(path) == [SidtraceRow(100, None, None, None, 0, 0, 1)]
-
-
 def _row(cycle, since, register, value):
     return SidtraceRow(cycle, None, None, since, 0, register, value)
 
@@ -182,7 +176,7 @@ def _write(cycle, register, chip=0):
     return SidtraceRow(cycle, None, None, None, chip, register, 1)
 
 
-def test_handler_sources_follow_entry_and_rti_nesting():
+def test_read_sidtrace_skips_blank_and_header(tmp_path):
     rows = [
         _write(1, 0),
         event(10, "cia_irq"),
@@ -201,6 +195,10 @@ def test_handler_sources_follow_entry_and_rti_nesting():
         event(85, "rti"),
         _write(90, 5),
     ]
+    path = tmp_path / "t.csv"
+    path.write_text(trace_csv(rows).replace("\n", "\n\n"))
+    rows = read_sidtrace(path)
+    assert rows[0] == SidtraceRow(1, None, None, None, 0, 0, 1)
     owners = {
         r.reg: s for r, s in zip(rows, oracle.handler_sources(rows)) if r.chip == 0
     }

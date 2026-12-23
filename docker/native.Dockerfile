@@ -39,4 +39,4 @@ RUN pip install --no-cache-dir --no-deps /wheels/*.whl \
 COPY pyproject.toml strain-baseline.json ./
 COPY tests tests
 COPY examples examples
-CMD ["pytest", "tests", "-n", "auto", "-q", "--cov=pysidtracker", "--cov-fail-under=85"]
+CMD ["pytest", "tests", "-n", "auto", "--dist=worksteal", "-q", "--cov=pysidtracker", "--cov-fail-under=85"]

@@ -42,10 +42,11 @@ from typing import (
     Optional,
     Sequence,
     Tuple,
-    Union,
 )
 
 from vagrant_moses import memmap as mm
+from vagrant_moses import sidhost
+from vagrant_moses.sidhost import SidtraceRow, handler_sources
 from vagrant_moses.memmap import PALNTS as PAL_FLAG
 from vagrant_moses.sidorder import REGS
 
@@ -92,7 +93,8 @@ SIDTRACE_COLUMNS = (
 # Interrupt raise rows (sidtrace >= v0.5.0), and the source each handler-entry
 # row (sidtrace >= v0.6.0) enters.
 RAISE_SOURCES = ("video_irq", "cia_irq", "nmi")
-ENTRY_SOURCES = {f"{s}_entry": s for s in RAISE_SOURCES}
+ENTRY_SOURCES = sidhost.ENTRY_SOURCES
+nested = sidhost.nested
 
 # The libsidplayfp PSID driver (``psiddrv.a65``) writes maximum volume to $D418
 # before running a tune's init, so a tune that never sets volume itself is still
@@ -517,23 +519,6 @@ def aligned_match(
     return False
 
 
-class SidtraceRow(NamedTuple):
-    """One sidtrace CSV row: a changed SID register write or an interrupt event.
-
-    A write has int ``chip``, ``reg`` and ``value``; an interrupt row has ``chip``
-    and ``reg`` ``None`` and ``value`` a raise, a ``*_entry`` or ``"rti"`` (see
-    ``docs/oracle-testing.md``). Delta fields are ``None`` until their source fires.
-    """
-
-    cycle: int
-    since_nmi: Optional[int]
-    since_video_irq: Optional[int]
-    since_cia_irq: Optional[int]
-    chip: Optional[int]
-    reg: Optional[int]
-    value: Union[int, str]
-
-
 def read_sidtrace(path) -> List[SidtraceRow]:
     """Read a sidtrace CSV into :class:`SidtraceRow` list.
 
@@ -566,36 +551,6 @@ def read_sidtrace(path) -> List[SidtraceRow]:
             )
         )
     return rows
-
-
-def nested(rows: Sequence[SidtraceRow]) -> bool:
-    """Whether the trace logs RTIs (sidtrace >= v0.6.0), so handler nesting is known."""
-    return any(r.value == "rti" and r.chip is None for r in rows)
-
-
-def handler_sources(rows: Sequence[SidtraceRow]) -> List[Optional[str]]:
-    """The interrupt source whose handler executes each row, ``None`` otherwise.
-
-    Each ``*_entry`` pushes its source (``brk_entry`` the running one) and each
-    ``rti`` pops, so a write belongs to the innermost running handler. A trace
-    with no ``rti`` rows (a handler that never returned, sidtrace < v0.6.0, or a
-    main loop that set the I flag) cannot be nested, so every row is ``None``.
-    """
-    if not nested(rows):
-        return [None] * len(rows)
-    stack: List[Optional[str]] = [None]
-    out: List[Optional[str]] = []
-    for row in rows:
-        if row.chip is None:
-            if row.value == "rti":
-                if len(stack) > 1:
-                    stack.pop()
-            elif row.value == "brk_entry":
-                stack.append(stack[-1])
-            elif row.value in ENTRY_SOURCES:
-                stack.append(ENTRY_SOURCES[row.value])
-        out.append(stack[-1])
-    return out
 
 
 def play_source(

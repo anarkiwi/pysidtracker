@@ -7,12 +7,10 @@ The PSID environment (header, driver, SID models and addresses) is :mod:`.irqhos
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 from typing import Dict, List, Tuple
 
 from jennings import machine as jmachine
-from jennings.assembler import Assembler
 from jennings.devices.mpu6502 import MPU
 from jennings.memory import NativeMemory
 from vagrant_moses import machine as vm
@@ -20,10 +18,9 @@ from vagrant_moses import memmap as mm
 from vagrant_moses.c64 import poweron_ram
 from vagrant_moses.devices import Device
 from vagrant_moses.roms import RomFetchError, poweron_writes
-from vagrant_moses.sid import PyNativeSid
+from vagrant_moses import sidhost
 
 from . import irqhost, poweron
-from .cadence import _driver_base
 from .image import SidImage
 
 #: The cycles :func:`psid_states` and :func:`psid_play_p` give a song to reach play twice.
@@ -42,24 +39,9 @@ PAGE = 0x100
 Log = List[Tuple[int, int, int, bool, int]]
 
 
-@contextlib.contextmanager
-def _irqhost(chip):
-    """:mod:`.irqhost` with SID devices from ``chip(model)`` while in use."""
-    old = irqhost._chip  # pylint: disable=protected-access
-    irqhost._chip = chip  # pylint: disable=protected-access
-    try:
-        yield irqhost
-    finally:
-        irqhost._chip = old  # pylint: disable=protected-access
-
-
 def _driver(image) -> Tuple[bytes, Dict[str, int], int]:
     """``(code, labels, base)`` of sidplayfp's PSID driver as :mod:`.irqhost` places it."""
-    base = _driver_base(image)
-    code, labels = Assembler(MPU()).assemble_program(
-        irqhost._DRIVER, base  # pylint: disable=protected-access
-    )
-    return bytes(code), labels, base
+    return sidhost.driver(image.header, image.end - image.load)
 
 
 def driver_span(image) -> range:
@@ -133,8 +115,7 @@ def reference(image, song: int, calls: int, budget: int) -> Tuple[Dict, Log, ran
             machine.stop = len(run["returns"]) > calls
         return False
 
-    with _irqhost(PyNativeSid) as host_module:
-        host = host_module.InterruptHost(image, song, trap=trap, backend="python")
+    host = irqhost.InterruptHost(image, song, trap=trap, backend="python")
     m = host.machine
     m.on_io = lambda a, v, w: log.append((m.sched.now >> 1, a, v, w, m.op_pc))
     while len(run["returns"]) <= calls and m.t < budget and not m.jammed:
@@ -149,8 +130,7 @@ def driven(image, song: int, run: Dict, max_cycles: int = MAX_CYCLES):
     under proofs whose ``max_cycles`` is at least ``max_cycles``."""
     if not vm.NATIVE:
         raise ImportError("pysidtracker.psid needs vagrant-moses' native core")
-    with _irqhost(vm.NativeSid) as host_module:
-        host = host_module.InterruptHost(image, song)
+    host = irqhost.InterruptHost(image, song)
     host.machine.run(run["entries"][0])
     play = image.header.play_address
     return host.machine.device(
@@ -223,8 +203,7 @@ def entry_run(image, song: int, calls: int):
     if not vm.NATIVE:
         raise ImportError("pysidtracker.psid needs vagrant-moses' native core")
     call, play = driver_call(image), image.header.play_address
-    with _irqhost(vm.NativeSid) as host_module:
-        host = host_module.InterruptHost(image, song)
+    host = irqhost.InterruptHost(image, song)
     m = host.machine
     regs: List[Tuple[int, int, int, int]] = []
     called = [False]
@@ -309,7 +288,7 @@ def psid_driver_tail(kind, init, sentinel):
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def psid_boot_image(kind, load, end, init, ntsc=False, image=None, sentinel=None):
-    """The 64 KiB RAM a tune's ``init`` starts on under sidplayfp, as a ``bytearray``.
+    """The C64 RAM a tune's ``init`` starts on under sidplayfp, as a ``bytearray``.
 
     ``image`` (default the power-on RAM) under :mod:`.irqhost`'s driver clear, for an RSID
     (``kind`` ``"RSID"`` or ``"BASIC"``) the booted KERNAL's RAM, the PAL/NTSC flag, the

@@ -11,14 +11,12 @@ from __future__ import annotations
 from vagrant_moses import c64
 from vagrant_moses import memmap as mm
 
-#: The BASIC ``LOAD`` pointers ``SidTuneBase::placeSidTuneInC64mem`` sets: the load
-#: end in the variables / arrays / strings start pointers and the KERNAL load end,
-#: the load start in the KERNAL load start.
-BASIC_END_POINTERS = (mm.VARTAB, mm.ARYTAB, mm.STREND, mm.EAL)
-BASIC_START_POINTER = mm.SAL
-
-#: ``psiddrv::install`` clears ``$0000-$03FE`` (``0x3FF`` bytes) before a PSID runs.
-PSID_DRIVER_CLEARED = 0x3FF
+from vagrant_moses.sidhost import (
+    BASIC_END_POINTERS,
+    BASIC_START_POINTER,
+    PSID_DRIVER_CLEARED,
+    place_tune,
+)
 
 
 def ram_pattern() -> bytearray:
@@ -36,21 +34,6 @@ def power_on_ram() -> bytearray:
     ram[:PSID_DRIVER_CLEARED] = bytes(PSID_DRIVER_CLEARED)
     ram[mm.SID_BASE : mm.SID_LAST + 1] = bytes(mm.SID_LAST + 1 - mm.SID_BASE)
     return ram
-
-
-def place_tune(ram, load: int, image) -> None:
-    """Load ``image`` at ``load`` into ``ram`` as libsidplayfp places a tune.
-
-    The zero-page pointers a BASIC ``LOAD`` leaves (:data:`BASIC_END_POINTERS`,
-    :data:`BASIC_START_POINTER`) are set first, so a tune reading them sees its own
-    bounds, then the image, which wins where it covers them.
-    """
-    load &= 0xFFFF
-    end = (load + len(image)) & 0xFFFF
-    for addr in BASIC_END_POINTERS:
-        ram[addr : addr + 2] = end.to_bytes(2, "little")
-    ram[BASIC_START_POINTER : BASIC_START_POINTER + 2] = load.to_bytes(2, "little")
-    ram[load : load + len(image)] = image
 
 
 def psid_init_bank(init_address: int) -> int:

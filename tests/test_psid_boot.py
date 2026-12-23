@@ -10,14 +10,11 @@ from __future__ import annotations
 import random
 
 import pytest
-from jennings.assembler import Assembler
-from jennings.devices.mpu6502 import MPU
 from vagrant_moses import c64, roms
 from vagrant_moses import memmap as mm
 from vagrant_moses.machine import Machine
 
 from pysidtracker import irqhost, psid
-from pysidtracker.cadence import _driver_base
 from pypsid import write_psid
 from pysidtracker.image import SidImage
 
@@ -77,12 +74,8 @@ def _sidplayfp(kind, load, end, init, song, ntsc, image):
     tune = SidImage.from_sid(data)
     m = Machine(ntsc=ntsc, backend="python")
     m.ram[:] = image
-    irqhost._boot(m, tune, song - 1, None, RUNS)  # pylint: disable=protected-access
-    base = _driver_base(tune)
-    code, _ = Assembler(MPU()).assemble_program(
-        irqhost._DRIVER, base
-    )  # pylint: disable=W0212
-    skip = set(range(base, base + len(code))) | set(range(mm.RAM_IRQ_VECTOR_LO, 0x031A))
+    irqhost.boot(m, tune, song - 1, None, RUNS)
+    skip = set(psid.driver_span(tune)) | set(range(mm.RAM_IRQ_VECTOR_LO, 0x031A))
     skip |= {0x0328, 0x0329, mm.CPU_DDR, mm.CPU_PORT}
     return bytes(m.ram), skip
 

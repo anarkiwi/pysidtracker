@@ -8,22 +8,18 @@ logs it; see ``docs/irqhost.md`` for what is modelled and how it is validated.
 
 from __future__ import annotations
 
-import operator
 from collections import Counter
-from itertools import chain
-from typing import Callable, Dict, Iterator, List, Optional, Tuple, Type, Union
+from typing import Callable, Iterator, List, Optional, Tuple, Type, Union
 
-from jennings.assembler import Assembler
-from jennings.devices.mpu6502 import MPU
 from vagrant_moses import memmap as mm
-from vagrant_moses import machine as vagrant_machine
-from vagrant_moses.machine import Machine, NativeSid, boot_cycle
+from vagrant_moses import sidhost
+from vagrant_moses.sidhost import SOURCES
+from vagrant_moses.machine import Machine, boot_cycle
 from vagrant_moses.roms import KERNAL_VECTORS
 from vagrant_moses.sidorder import REGS
 
 from . import registers as reg
-from .cadence import Cadence, TriggerSource, _driver_base, _iomap, playroutine_cadence
-from .emu import SidReads
+from .cadence import Cadence, TriggerSource, playroutine_cadence
 from .errors import SidParseError
 from .image import SidImage
 from .oracle import (
@@ -38,246 +34,36 @@ from .oracle import (
 )
 from .player import MemPlayer
 from .reglog import RegWrite, register_writes_from_player
-from .poweron import PSID_DRIVER_CLEARED, place_tune
 from .roms import poweron_writes
 
-_IRQ_I = 0x04
 
-_DRIVER = """
-playnum: .byte 0
-speed: .byte 0
-initvec: .word 0
-playvec: .word 0
-initiomap: .byte 0
-playiomap: .byte 0
-video: .byte 0
-clock: .byte 0
-flags: .byte 0
-play: JMP (playvec)
-init: JMP (initvec)
-cold: SEI
-  LDA #$00
-  STA $D01A
-  LDA $D019
-  STA $D019
-  LDA #$7F
-  STA $DC0D
-  STA $DD0D
-  LDA $DC0D
-  LDA $DD0D
-  LDA #$0F
-  STA $D418
-  LDA video
-  BEQ ntsc
-  LDX #$25
-  LDY #$40
-  JMP timer
-ntsc: LDX #$95
-  LDY #$42
-timer: STX $DC04
-  STY $DC05
-  LDX #$9B
-  LDY #$37
-  EOR clock
-  ORA initiomap
-  BEQ vicinit
-  LDX #$1B
-  LDY #$00
-vicinit: STX $D011
-  STY $D012
-  LDA initiomap
-  BEQ irqinit
-  LDA playiomap
-  BEQ irqinit
-  LDX #<irqjob
-  STX $0314
-irqinit: LDA speed
-  BNE ciainit
-  LDA #$81
-  STA $D01A
-  JMP setiomap
-ciainit: LDA #$81
-  LDX #$01
-  STA $DC0D
-  STX $DC0E
-setiomap: LDA initiomap
-  BNE setbank
-  LDA #$37
-setbank: STA $01
-  LDA flags
-  PHA
-  LDA playnum
-  PLP
-  JSR init
-  LDA initiomap
-  BEQ idle
-  LDA playiomap
-  BEQ run
-  LDA #$37
-  STA $01
-run: CLI
-idle: JMP idle
-irqjob: LDA $01
-  PHA
-  LDA playiomap
-  STA $01
-  LDA #$00
-  JSR play
-  PLA
-  STA $01
-  DEC $D019
-irqret: LDA $DC0D
-  PLA
-  TAY
-  PLA
-  TAX
-  PLA
-  RTI
-exception: .byte $02
-"""
+def resolve_ntsc(image: SidImage, clock: Optional[str] = None):
+    """Return machine and tune NTSC flags, respecting the clock override."""
+    return sidhost.resolve_ntsc(image.header, clock)
 
 
-_CYCLE = operator.itemgetter(0)
-
-
-def _chip(model: str) -> NativeSid:
-    """A SID whose ``$19-$1C`` reads are answered by a reSIDfp chip fed its logged writes."""
-    reads = SidReads(model)
-
-    def on_read(cycle: int, register: int) -> int:
-        for at, offset, value in dev.drain_writes():
-            reads.write(at, offset, value)
-        return reads.read(cycle, register)
-
-    dev = NativeSid(model, on_read)
-    return dev
-
-
-class _Anywhere:
-    """A watch set holding every address: the trap re-derives the real one."""
-
-    def __contains__(self, addr: int) -> bool:
-        return True
-
-
-_STALE = _Anywhere()
-
-
-class _PyTrapMachine(Machine):
-    """The pure-Python :class:`~vagrant_moses.machine.Machine` with a trap: a fetch at
-    a watched address goes to ``trap(machine)`` before decoding it.
-
-    The native machine does this itself (``set_trap``/``arm_at``/``on_port_write``);
-    this is the same contract for the Python backend.
-
-    ``trap`` returns True once it has run the call (it has set ``mpu.pc``), and the
-    fetch is made again at the new ``pc``. Nothing is watched until the CPU reaches
-    ``idle`` (the tune's init has returned) or the first interrupt is taken; after
-    that the watch is stale at each write to the CPU port, and ``trap`` rebuilds it
-    for the new banking.
-    """
-
-    def __init__(
-        self,
-        *args,
-        trap: Callable[[Machine], bool],
-        interrupted: Callable[[], bool],
-        **kwargs,
-    ):
-        super().__init__(*args, **kwargs, backend="python")
-        self.trap, self.interrupted, self.idle = trap, interrupted, None
-        self.armed = False
-        self.watch = frozenset()
-
-    def __setitem__(self, addr: int, value: int) -> None:
-        super().__setitem__(addr, value)
-        if addr <= 1 and self.armed:
-            self.watch = _STALE
-
-    def _decode(self) -> None:
-        if not self.armed and (self.mpu.pc == self.idle or self.interrupted()):
-            self.armed, self.watch = True, _STALE
-        while self.mpu.pc in self.watch and self.trap(self):
-            pass
-        super()._decode()
-
-
-def _stale(machine) -> None:
-    """A CPU port write: the trap's watch set is for the old banking."""
-    machine.watch = machine.WATCH_ALL
-
-
-def _boot(
-    machine: Machine,
-    image: SidImage,
-    subtune: int,
-    tune_ntsc: Optional[bool],
-    poweron,
-) -> Tuple[int, int]:
-    """Install sidplayfp's PSID driver and the tune; reset into the driver.
-
-    ``poweron`` is the ``(address, bytes)`` RAM image an RSID starts from
-    (:func:`~pysidtracker.roms.poweron_writes`). Returns the reset cycle and the
-    driver's idle loop, which the CPU reaches once the tune's init has returned.
-    """
-    header = image.header
-    rsid = not header.is_psid
-    base = _driver_base(image)
-    code, labels = Assembler(MPU()).assemble_program(_DRIVER, base)
-    ram = machine.ram
-    ram[:PSID_DRIVER_CLEARED] = bytes(PSID_DRIVER_CLEARED)
-    if rsid:
-        for addr, data in poweron or KERNAL_VECTORS:
-            ram[addr : addr + len(data)] = data
-    video = 0 if machine.ntsc else 1
-    ram[mm.PALNTS] = video
-    exception = labels["exception"]
-    vectors = (labels["irqret"], exception, exception)
-    for i, vector in enumerate(vectors[: 1 if rsid else 3]):
-        ram[0x314 + 2 * i : 0x316 + 2 * i] = vector.to_bytes(2, "little")
-    ram[0x328:0x32A] = labels["setiomap"].to_bytes(2, "little")
-    init = header.init_address or image.load
-    speed = 1 if rsid or header.cia_speed(subtune) else 0
-    clock = video if tune_ntsc is None else int(not tune_ntsc)
-    ram[base : base + len(code)] = code
-    ram[base : base + 11] = bytes(
-        (subtune & 0xFF, speed)
-        + tuple(init.to_bytes(2, "little"))
-        + tuple(header.play_address.to_bytes(2, "little"))
-        + (_iomap(header, init), _iomap(header, header.play_address))
-        + (video, clock, 0 if rsid else _IRQ_I)
+def boot(machine: Machine, image: SidImage, subtune=0, tune_ntsc=None, poweron=None):
+    """Reset a configured machine into the SID driver, using the current image RAM."""
+    return sidhost.boot(
+        machine,
+        image.header,
+        image.mem[image.load : image.end],
+        subtune,
+        tune_ntsc,
+        poweron,
     )
-    place_tune(ram, image.load, image.mem[image.load : image.end])
-    return machine.reset(labels["cold"]), labels["idle"]
 
 
-def _resolve_ntsc(image: SidImage, clock: Optional[str]) -> Tuple[bool, Optional[bool]]:
-    """``(machine_ntsc, tune_ntsc)``: the header clock picks the machine."""
-    tune = {1: False, 2: True}.get((image.header.flags >> 2) & 3)
-    if clock is not None:
-        key = clock.strip().upper()
-        if key not in ("PAL", "NTSC"):
-            raise ValueError(f"clock must be 'PAL' or 'NTSC', got {clock!r}")
-        return key == "NTSC", tune
-    return bool(tune), tune
+_boot = boot
+_resolve_ntsc = resolve_ntsc
 
 
 def to_rows(raw: List[tuple]) -> List[SidtraceRow]:
-    """Logged ``(cycle, chip, reg, value)`` tuples as sidtrace :class:`SidtraceRow`."""
-    last: Dict[str, int] = {}
-    out = []
-    for cycle, chip, register, value in raw:
-        if chip is None and value in SOURCES:
-            last[value] = cycle
-        since = [cycle - last[s] if s in last else None for s in SOURCES]
-        out.append(SidtraceRow(cycle, *since, chip, register, value))
-    return out
+    """Convert raw SID register changes and interrupt events into timed trace rows."""
+    return list(sidhost.timed_rows(raw))
 
 
-SOURCES = ("nmi", "video_irq", "cia_irq")
-
-
-class InterruptHost:
+class InterruptHost(sidhost.InterruptHost):
     """A PSID or RSID booted and run as sidplayfp runs it, every interrupt live.
 
     :meth:`rows` are what sidtrace logs for the same tune; :meth:`grid` and
@@ -305,103 +91,19 @@ class InterruptHost:
             raise SidParseError("cannot run a bare .prg: image has no SID header")
         if header.is_rsid and header.flags & 0x02:
             raise SidParseError("RSID BASIC tunes need the BASIC interpreter")
-        ntsc, tune_ntsc = _resolve_ntsc(image, clock)
-        extra = header.sid_addresses[1:]
-        model = reg.sid_model_for_flags(header.flags)
-        models = [model] + [
-            {1: "6581", 2: "8580"}.get(code, model)
-            for code in header.sid_model_codes[1:]
-        ]
-        self._raw: List[tuple] = []
-        self._events: List[Tuple[int, None, None, str]] = []
-        self._chips = [_chip(m) for m in models]
-        sids = {mm.SID_BASE: self._chips[0]}
-        sids.update({a & 0xFFE0: self._chips[i] for i, a in enumerate(extra, 1)})
-        native = backend != "python" and vagrant_machine.NATIVE
-        self.interrupted = False
-        event = self._event if trap is None else self._trapped_event
-        if trap is None or native:
-            self.machine = Machine(ntsc, sids, cia_new, event, backend=backend)
-        else:
-            self.machine = _PyTrapMachine(
-                ntsc,
-                sids,
-                cia_new,
-                event,
-                trap=trap,
-                interrupted=lambda: self.interrupted,
-            )
         if poweron is None and header.is_rsid:
             poweron = poweron_writes() or KERNAL_VECTORS
-        self.start, idle = _boot(self.machine, image, subtune, tune_ntsc, poweron)
-        if trap is not None and native:
-            self.machine.set_trap(trap, self.machine.WATCH_ALL)
-            self.machine.arm_at(idle)
-            self.machine.on_port_write(_stale)
-            self.machine.set_decode_hook(self._arm_on_interrupt)
-        elif trap is not None:
-            self.machine.idle = idle
-        video = mm.video(ntsc)
-        self.clock_hz, self.frame_cycles = video.clock_hz, video.cycles_per_frame
+        super().__init__(
+            header,
+            image.mem[image.load : image.end],
+            subtune,
+            clock=clock,
+            cia_new=cia_new,
+            poweron=poweron,
+            trap=trap,
+            backend=backend,
+        )
         self.framed: Optional[Tuple[str, int]] = None
-
-    def _trapped_event(self, cycle: int, name: str) -> None:
-        self._event(cycle, name)
-        self.interrupted |= name.endswith("_entry")
-
-    def _arm_on_interrupt(self, machine) -> None:
-        """Native decode hook: arm at the first fetch after an interrupt is taken."""
-        if self.interrupted or machine.armed:
-            if not machine.armed:
-                machine.arm_at(machine.mpu.pc)
-            machine.set_decode_hook(None)
-
-    def _event(self, cycle: int, name: str) -> None:
-        self._events.append((cycle, None, None, name))
-
-    def _sync(self) -> None:
-        """Append what the chips and the event sink logged since the last sync to ``_raw``.
-
-        Each stream is in order and the streams are concatenated chips first, so the
-        stable sort by cycle breaks ties the way execution did: a raise at the cycle of a
-        write follows it, the write being the last cycle of its instruction.
-        """
-        new = []
-        for chip, dev in enumerate(self._chips):
-            new.append([(c, chip, r, v) for c, r, v in dev.drain_rows()])
-        new = [stream for stream in new + [self._events] if stream]
-        if len(new) > 1:
-            new = [sorted(chain.from_iterable(new), key=_CYCLE)]
-        if new:
-            self._raw.extend(new[0])
-        self._events = []
-
-    @property
-    def raw(self) -> List[tuple]:
-        """Every ``(cycle, chip, reg, value)`` logged so far, in execution order.
-
-        Events are ``(cycle, None, None, name)``.
-        """
-        self._sync()
-        return self._raw
-
-    @property
-    def cycle(self) -> int:
-        """The machine's current cycle (sidplayfp's clock)."""
-        return self.machine.t
-
-    @property
-    def jammed(self) -> bool:
-        """The CPU hit a JAM opcode; sidplayfp stops there."""
-        return self.machine.jammed
-
-    def run(self, cycles: int) -> None:
-        """Run ``cycles`` more cycles."""
-        self.machine.run(self.machine.t + cycles)
-
-    def rows(self) -> List[SidtraceRow]:
-        """Every row logged so far, as sidtrace logs it."""
-        return to_rows(self.raw)
 
     def timing(self, chip: int = 0) -> Tuple[Optional[str], Optional[int]]:
         """``(source, cycles_per_frame)`` the oracle frames the rows so far by."""
@@ -462,12 +164,12 @@ class InterruptHost:
         return self._frames(chip, source, cycles_per_frame)
 
     def _frames(self, chip: int, source: str, cpf: int) -> Iterator[List[int]]:
-        raw, state = self._raw, [0] * REGS
+        state = [0] * REGS
         pos, prev = 0, None
 
         def apply(until: int) -> None:
             nonlocal pos
-            self._sync()
+            raw = self.raw
             while pos < len(raw) and raw[pos][0] < until:
                 _, ch, register, value = raw[pos]
                 if ch == chip and register < REGS:
@@ -481,7 +183,7 @@ class InterruptHost:
             raise_at = None
             waited = 0
             while raise_at is None:
-                self._sync()
+                raw = self.raw
                 while scan < len(raw) and raise_at is None:
                     if raw[scan][1] is None and raw[scan][3] == source:
                         raise_at = raw[scan][0]
@@ -690,6 +392,8 @@ __all__ = [
     "InterruptHost",
     "InterruptPlayer",
     "TunePlayer",
+    "boot",
+    "resolve_ntsc",
     "boot_cycle",
     "host_cadence",
     "to_rows",

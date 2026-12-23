@@ -1,7 +1,7 @@
 """The SID half of the flat jennings host every init/replay path runs on.
 
 The machine half (banked bus, raster reads, :func:`run_to_rts`) is
-:mod:`vagrant_moses.cpu`; :func:`wire_mpu` adds a pylibresidfp chip answering the SID's
+:mod:`vagrant_moses.cpu`; :func:`wire_mpu` connects a reSIDfp chip answering the SID's
 readable registers, and :func:`observe_data_access` hooks the engine. :data:`NATIVE`
 picks the engine: jennings' native core, or cloudchaymber's P-Code MPU as the reference.
 """
@@ -9,68 +9,23 @@ picks the engine: jennings' native core, or cloudchaymber's P-Code MPU as the re
 from __future__ import annotations
 
 import weakref
-from array import array
 from typing import Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
 from jennings.devices.mpu6502 import Breakpoints
 from vagrant_moses import memmap as mm
 from vagrant_moses.bus import Bus
-from vagrant_moses.cpu import access_cycle, flat_mpu, run_to_rts
+from vagrant_moses.cpu import access_cycle, flat_mpu, run_to_rts, wire_sids
+from vagrant_moses.machine import NativeSid
+from vagrant_moses.sid import PyNativeSid, ResidChip as SidReads
 from vagrant_moses.sidorder import REGS
 
 from .errors import EmulatorUnavailable, SidError
 from .registers import is_sid_reg
 
-# osc3/env3 depend only on voice 3 and its sync/ring source, voice 2.
-_CHIP_INPUTS = range(0x07, 0x15)
-_CHIP_OUTPUTS = (0x1B, 0x1C)
-# The SID decodes only A0-A4, so its registers repeat every $20 through $D7FF.
-_SID_MIRRORS = range(mm.SID_BASE, mm.SID_BASE + 0x400)
-_SID_MASK = 0x1F
-
 #: :func:`wire_mpu`'s engine when not given: True for jennings' native core, False for
 #: cloudchaymber's P-Code MPU stepped from Python (the reference the native paths match).
 NATIVE = True
-
-
-class SidReads:
-    """A reSIDfp chip answering osc3/env3 reads at the cycle the CPU makes them.
-
-    Register writes are queued and the chip is clocked through them only when a
-    read needs it, so a tune that never reads the chip costs nothing.
-    """
-
-    def __init__(self, model: str = "6581"):
-        from pylibresidfp import SID
-
-        self._sid = SID(model, clock_hz=mm.PAL.clock_hz, sampling_hz=8000.0)
-        self.queue = array("Q")
-
-    def _drain(self, cycle: int) -> Tuple[np.ndarray, int]:
-        """The queued writes as monotone absolute cycles, and the cycle to run to."""
-        words = np.frombuffer(self.queue, dtype=np.uint64).astype(np.int64)
-        cycles = np.maximum.accumulate(np.maximum(words >> 16, self._sid.cycle))
-        del self.queue[:]
-        writes = np.column_stack([cycles, (words >> 8) & 0xFF, words & 0xFF])
-        return writes, max(cycle, self._sid.cycle, *cycles[-1:])
-
-    def write(self, cycle: int, register: int, value: int) -> None:
-        """Queue a write to SID ``register`` (offset) at CPU ``cycle``."""
-        self.queue.append(cycle << 16 | register << 8 | value)
-
-    def flush(self, cycle: int) -> None:
-        """Clock the chip through every queued write up to CPU ``cycle``."""
-        self._sid.run(*self._drain(cycle))
-
-    def pending(self) -> int:
-        """Writes queued since the last read or flush."""
-        return len(self.queue)
-
-    def read(self, cycle: int, register: int) -> int:
-        """The chip's value of ``register`` (offset) at CPU ``cycle``."""
-        writes, until = self._drain(cycle)
-        return self._sid.serve(writes, until, register)
 
 
 _WIRED_VM: Dict[type, type] = {}
@@ -309,6 +264,17 @@ def _reference_mpu(subject, ntsc: bool):
     return mpu, mem
 
 
+class _FlatSid:
+    """Expose OSC3 and ENV3 while preserving the flat player's SID output buffer."""
+
+    def __init__(self, chip):
+        self.write = chip.write
+        self._read = chip.read
+
+    def read(self, cycle, register):
+        return self._read(cycle, register) if register in (0x1B, 0x1C) else None
+
+
 def wire_mpu(
     subject,
     illegal_opcodes: bool = True,
@@ -323,7 +289,7 @@ def wire_mpu(
     port DDR is seeded to its reset value so ``$01`` banks, and an unset ``$01`` to
     its reset banking (``$37``). SID osc3/env3
     (``$D41B``/``$D41C``) reads come from a ``sid_model`` reSIDfp chip fed the CPU's
-    own SID writes (:class:`SidReads`). ``illegal_opcodes`` is kept for API
+    own SID writes (:func:`vagrant_moses.cpu.wire_sids`). ``illegal_opcodes`` is kept for API
     compatibility; jennings decodes the NMOS illegals natively regardless.
     ``native`` picks the engine (default :data:`NATIVE`): jennings' native core, which
     owns a copy of ``subject`` that :func:`sync_ram` refreshes, or the P-Code reference
@@ -346,23 +312,8 @@ def wire_mpu(
         ) from exc
     if mpu.native:
         _SUBJECTS[mpu] = subject
-    chip = SidReads(sid_model)
-
-    # The chip answers only while the CPU port maps I/O at $D000-$DFFF; otherwise
-    # the access is RAM (or char ROM), exactly as flat_mpu banks it.
-    def _on_sidwrite(addr, value):
-        reg = addr & _SID_MASK
-        if mem.io and reg in _CHIP_INPUTS:
-            chip.write(access_cycle(mpu), reg, value)
-
-    def _on_sidread(addr):
-        reg = addr & _SID_MASK
-        if mem.io and reg in _CHIP_OUTPUTS:
-            return chip.read(access_cycle(mpu), reg)
-        return None
-
-    mem.subscribe_to_write(_SID_MIRRORS, _on_sidwrite)
-    mem.subscribe_to_read(_SID_MIRRORS, _on_sidread)
+    factory = NativeSid if mpu.native else PyNativeSid
+    wire_sids(mpu, mem, {mm.SID_BASE: _FlatSid(factory(sid_model, rows=False))})
     return mpu, mem
 
 
@@ -474,6 +425,7 @@ __all__ = [
     "enter",
     "leave",
     "SidReads",
+    "access_cycle",
     "SidWriteLog",
     "call_play",
     "observe_data_access",

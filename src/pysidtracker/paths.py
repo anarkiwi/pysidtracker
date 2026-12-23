@@ -750,7 +750,9 @@ class _Recorder:
         top = stack[-1]
         src = top[1]
         if top[2] in src.branch:
-            self.arc((src, top[2], line))
+            start, end = src.first[top[2]], src.first.get(line, line)
+            if start != end or (start, end) in src.arcs:
+                self.arc((src, top[2], line))
         top[2] = line
         exprs = src.stores.get(line)
         if exprs:

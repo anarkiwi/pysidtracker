@@ -35,14 +35,28 @@ _MODEL_PROBE = bytes(
 )
 
 
-def test_sid_reads_never_clock_backwards():
-    chip = SidReads()
-    chip.write(100, 0x12, 0x11)
+@pytest.mark.parametrize("model", ["6581", "8580"])
+def test_sid_reads_never_clock_backwards(model):
+    chip = SidReads(model)
+    for at, offset, value in [
+        (5, 0x12, 0xFF),
+        (9, 0x0E, 0xFF),
+        (13, 0x0F, 0xFF),
+        (19, 0x12, 0x20),
+    ]:
+        chip.write(at, offset, value)
+    assert chip.pending() == 4
+    chip.flush(19)
+    assert chip.pending() == 0
+    _, mpu, mem = _routine(_MODEL_PROBE, sid_model=model)
+    step_to_rts(mpu, mem, CODE, 0, 1000)
+    assert mpu.a == chip.read(23, 0x1B)
     chip.flush(500)
     chip.write(200, 0x0E, 0x80)
     chip.read(300, 0x1B)
     assert chip.pending() == 0
     chip.flush(100)
+    assert chip.read(500, 0x19) == 0xFF
 
 
 def test_observe_data_access_sees_data_reads():
@@ -74,15 +88,6 @@ def test_wire_mpu_reports_missing_jennings(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", _no_jennings)
     with pytest.raises(EmulatorUnavailable):
         wire_mpu(bytearray(0x10000))
-
-
-def test_sid_reads_flush_queued_writes():
-    chip = SidReads("8580")
-    chip.write(10, 0x12, 0x81)
-    assert chip.pending() == 1
-    chip.flush(20)
-    assert chip.pending() == 0
-    assert chip.read(30, 0x19) == chip.read(30, 0x19)
 
 
 def _routine(code, mem_at=(), **wire):
