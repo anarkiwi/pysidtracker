@@ -13,7 +13,7 @@ from typing import Callable, Iterator, List, Optional, Tuple, Type, Union
 
 from vagrant_moses import memmap as mm
 from vagrant_moses import sidhost
-from vagrant_moses.sidhost import SOURCES
+from vagrant_moses.sidhost import KERNAL_VIC, SOURCES
 from vagrant_moses.machine import Machine, boot_cycle
 from vagrant_moses.roms import KERNAL_VECTORS
 from vagrant_moses.sidorder import REGS
@@ -42,7 +42,15 @@ def resolve_ntsc(image: SidImage, clock: Optional[str] = None):
     return sidhost.resolve_ntsc(image.header, clock)
 
 
-def boot(machine: Machine, image: SidImage, subtune=0, tune_ntsc=None, poweron=None):
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def boot(
+    machine: Machine,
+    image: SidImage,
+    subtune=0,
+    tune_ntsc=None,
+    poweron=None,
+    vic=KERNAL_VIC,
+):
     """Reset a configured machine into the SID driver, using the current image RAM."""
     return sidhost.boot(
         machine,
@@ -51,6 +59,7 @@ def boot(machine: Machine, image: SidImage, subtune=0, tune_ntsc=None, poweron=N
         subtune,
         tune_ntsc,
         poweron,
+        vic,
     )
 
 
@@ -65,6 +74,9 @@ def to_rows(raw: List[tuple]) -> List[SidtraceRow]:
 
 class InterruptHost(sidhost.InterruptHost):
     """A PSID or RSID booted and run as sidplayfp runs it, every interrupt live.
+
+    An RSID's VIC-II has held ``vic`` since power-on, by default the KERNAL's screen-on
+    registers; ``vic=()`` leaves it as sidplayfp does, for a row-for-row comparison.
 
     :meth:`rows` are what sidtrace logs for the same tune; :meth:`grid` and
     :meth:`frames` frame them at the play source's raises as the oracle is framed.
@@ -82,6 +94,7 @@ class InterruptHost(sidhost.InterruptHost):
         clock: Optional[str] = None,
         cia_new: bool = False,
         poweron=None,
+        vic=KERNAL_VIC,
         trap: Optional[Callable[[Machine], bool]] = None,
         backend: Optional[str] = None,
     ):
@@ -100,6 +113,7 @@ class InterruptHost(sidhost.InterruptHost):
             clock=clock,
             cia_new=cia_new,
             poweron=poweron,
+            vic=vic,
             trap=trap,
             backend=backend,
         )
@@ -389,6 +403,7 @@ def host_cadence(
 
 __all__ = [
     "KERNAL_VECTORS",
+    "KERNAL_VIC",
     "InterruptHost",
     "InterruptPlayer",
     "TunePlayer",

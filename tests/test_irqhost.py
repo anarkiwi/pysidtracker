@@ -63,7 +63,7 @@ def _line(cycle):
 @pytest.mark.parametrize("name", sorted(tunes.TUNES))
 def test_trace_matches_the_recorded_oracle(name):
     want = read_sidtrace(tunes.fixture(name))
-    host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS)
+    host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS, vic=())
     end = host.start + tunes.FIXTURE_CYCLES
     host.run(end + 1 - host.cycle)
     assert [r for r in irqhost.to_rows(host.raw) if r.cycle <= end] == want
@@ -186,9 +186,20 @@ def test_host_cadence_measures_the_play_source(name, source, cpc):
     assert not cadence.dynamic
 
 
-def test_host_cadence_without_a_source_is_one_frame():
-    cadence = host_cadence(_rsid(QUIET + "loop: JMP loop\n"), seconds=0.2)
+def test_a_program_without_interrupts_runs_from_the_kernals_screen():
+    """Its cadence is one frame, and init, entered below line $30, loses the cycles of the
+    first frame's badlines."""
+    data = _rsid(QUIET + "loop: INC $D418\n  JMP loop\n")
+    cadence = host_cadence(data, seconds=0.2)
     assert (cadence.source, cadence.cycles_per_call) == (None, PAL_FRAME)
+    counts = []
+    for vic in (irqhost.KERNAL_VIC, ()):
+        host = InterruptHost(data, vic=vic)
+        line = _line(host.start)[0]
+        assert 0x30 < line < 0xF7
+        host.run((0xF8 - line) * PAL_LINE)
+        counts.append(len(_writes(host.rows(), 0x18)))
+    assert counts[0] < counts[1]
 
 
 CIA_MASKED = QUIET + """

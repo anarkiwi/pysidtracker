@@ -3,8 +3,8 @@
 `pysidtracker.irqhost` runs a PSID or RSID the way the
 [sidtrace](https://github.com/anarkiwi/sidtrace) oracle's sidplayfp runs it:
 the same power-on, the same PSID driver, every interrupt source the tune
-programs live, and the CPU cycles the VIC-II steals. Its trace is the oracle's
-trace, row for row and cycle for cycle, so a library can play a tune's real
+programs live, and the CPU cycles the VIC-II steals. With `vic=()` its trace is the
+oracle's trace, row for row and cycle for cycle, so a library can play a tune's real
 interrupt structure (an NMI digi beside a music IRQ, a main-loop sample player
 under badlines) byte-exact.
 
@@ -38,6 +38,12 @@ tune = TunePlayer(data)         # any PSID/RSID's own driver, play address 0 hos
   falling back to the KERNAL's RAM vectors offline. The tune's start/end are
   stored in `$2D`-`$32` and `$AC`-`$AF` as the BASIC loader leaves them
   (`poweron.place_tune`, which the flat paths load through too).
+- **VIC-II.** sidplayfp's chip is blank from its reset until the driver writes
+  `$D011`, so an init entered below line `$30` has no badlines in its first frame.
+  A C64 has had its screen on since the KERNAL's `CINT`, and an RSID starts on one:
+  by default the host's VIC-II holds `$D011 = $9B` and `$D012 = $37` from power-on
+  (`KERNAL_VIC`). `vic=()` is sidplayfp's chip, which a row-for-row comparison
+  (`host_check`, the oracle tests) needs.
 - **Driver.** The PSID driver (`psiddrv.a65`) is assembled in its relocated page
   and run from reset: it acknowledges everything, sets `$D418`, the CIA #1
   KERNAL latch, `$D011`/`$D012`, arms the VIC (PSID speed bit 0) or CIA #1
@@ -128,7 +134,7 @@ restarted one-shot CIA #1 Timer B, IRQ and NMI through `$FFFE`/`$FFFA` with the
 KERNAL banked out, Timer B cascading with `BRK` and nested handlers, KERNAL NOP
 slides, badline main loops, mid-screen YSCROLL and DEN changes, sprite DMA,
 osc3 reads, NTSC, PSID VBI and CIA drivers, a second SID, banking, and `ANE`.
-`tests/test_irqhost.py` compares the host with their recorded sidtrace traces,
+`tests/test_irqhost.py` compares the host (`vic=()`) with their recorded sidtrace traces,
 and checks documented timing (timer periods, IRQ latency, badline and sprite
 steals, raster lines); the `oracle`-marked `tests/test_irqhost_oracle.py` renders
 them and real HVSC RSIDs under sidtrace and requires identical traces.

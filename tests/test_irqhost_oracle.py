@@ -30,7 +30,7 @@ def _assert_same_trace(sid, seconds, song=1, name=None):
     want = cached_sidtrace(
         sid, trace, seconds=seconds + 1, song=song, user=user, extra_args=ORACLE_ARGS
     )
-    host = InterruptHost(sid.read_bytes(), song - 1)
+    host = InterruptHost(sid.read_bytes(), song - 1, vic=())
     end = host.start + int(seconds * host.clock_hz)
     host.run(end + 1 - host.cycle)
     got = [r for r in host.rows() if r.cycle <= end]

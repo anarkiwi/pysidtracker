@@ -122,6 +122,17 @@ def test_entry_regs_are_checked_constant(tune):
     assert regs[1] == 0 and P.psid_states(inits_play)[1][0].x == 0
 
 
+def test_entry_regs_leave_out_a_call_interrupting_play():
+    """Play that lets the driver's interrupt in is entered from its own code with its own
+    registers; the calls from the driver's loop are all alike."""
+    # inc $fb: lda $fb: cmp #5: bne out: ldx #$40: cli: ldy #0: wait $10000 turns: out: rts
+    play = bytes.fromhex("e6fba5fbc905d00ea2 40 58 a000 a900 88d0fd e9 01 d0f9 60")
+    data = _psid(play_code=play)
+    regs, machine = P.entry_run(SidImage.from_bytes(data), 0, 20)
+    assert machine.ram[0xFB] > len(regs) == 20 and len(set(regs)) == 1
+    assert P.psid_entry_regs(data, 0, calls=20) == regs[0]
+
+
 def test_driver_page_leaves_room_for_a_stub():
     for load, version, page, base in (
         (0x1000, 2, 0, 0x0400),
@@ -142,3 +153,17 @@ def _check_driver_page(load, version, page, base):
     regs, m = P.entry_run(image, 0, 50)
     assert len(regs) == 50
     assert m.ram[span.start : free.stop] == first.ram[span.start : free.stop]
+
+
+def test_init_registers_are_the_ones_init_sees_and_slow_play_is_entered():
+    """Init that stores its registers finds the ones the machine reports. The cycles allowed
+    are between two entries of play, not shared by them all."""
+    init = bytes.fromhex("85f8 86f9 84fa 08 68 85fb 60")
+    # ldx #0: wait 256 * 1280 cycles: rts
+    slow = bytes.fromhex("a200 a000 88 d0fd ca d0f8 60")
+    data = _psid(songs=2, init=init, play_code=slow)
+    for song in (0, 1):
+        a, x, y, p = P.psid_init_regs(data, song)
+        regs, machine = P.entry_run(SidImage.from_bytes(data), song, 6)
+        assert len(regs) == 6
+        assert a == song and tuple(machine.ram[0xF8:0xFC]) == (a, x, y, p | 0x30)
