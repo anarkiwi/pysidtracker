@@ -68,7 +68,7 @@ def check(job):
             timeout,
             dict(row, verdict="host_error", error=f"TimeoutError: exceeded {timeout}s"),
         ):
-            host = InterruptHost(Path(sid_path).read_bytes(), song - 1)
+            host = InterruptHost(Path(sid_path).read_bytes(), song - 1, vic=())
             end = host.start + int(seconds * host.clock_hz)
             host.run(end + 1 - host.cycle)
             got = [r for r in host.rows() if r.cycle <= end]
@@ -126,7 +126,7 @@ def report(results_csv):
 def trace(data, start, end, song=0, out=None):
     """Print each instruction the host fetches from cycle ``start`` to ``end``."""
     out = out or sys.stdout
-    host = InterruptHost(data, song)
+    host = InterruptHost(data, song, vic=())
     machine = host.machine
     window = np.zeros(0x10000, np.uint8)
 

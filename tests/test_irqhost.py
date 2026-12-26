@@ -63,7 +63,7 @@ def _line(cycle):
 @pytest.mark.parametrize("name", sorted(tunes.TUNES))
 def test_trace_matches_the_recorded_oracle(name):
     want = read_sidtrace(tunes.fixture(name))
-    host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS)
+    host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS, vic=())
     end = host.start + tunes.FIXTURE_CYCLES
     host.run(end + 1 - host.cycle)
     assert [r for r in irqhost.to_rows(host.raw) if r.cycle <= end] == want
@@ -261,3 +261,16 @@ def test_v5_multi_sid_layout_maps_every_chip():
     config, _ = pack_multi_sid_config(4, 6)
     _, rows = _run(src, seconds=0.05, version=5, second_sid=config)
     assert [_writes(rows, 0x18, chip)[-1][1] for chip in range(4)] == [1, 2, 3, 4]
+
+
+def test_an_rsid_starts_on_the_kernals_screen():
+    """Init entered below line $30 loses the cycles of the first frame's badlines."""
+    src = QUIET + "loop: INC $D418\n  JMP loop\n"
+    counts = []
+    for vic in (irqhost.KERNAL_VIC, ()):
+        host = InterruptHost(_rsid(src), vic=vic)
+        line = _line(host.start)[0]
+        assert 0x30 < line < 0xF7
+        host.run((0xF8 - line) * PAL_LINE)
+        counts.append(len(_writes(host.rows(), 0x18)))
+    assert counts[0] < counts[1]
