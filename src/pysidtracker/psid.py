@@ -29,9 +29,10 @@ BUDGET = 2_000_000
 #: The least ``max_cycles`` of a proof the devices here are exact under.
 MAX_CYCLES = 2_000_000
 
-#: The calls :func:`psid_entry_regs` checks, and the cycles it allows each.
+#: The calls :func:`psid_entry_regs` checks, and the cycles after which play that has not
+#: been entered again (or init that has not returned) never is.
 ENTRY_CALLS = 3000
-CALL_CYCLES = 0x20000
+CALL_CYCLES = 10_000_000
 
 #: Where the interrupted PC lies above S at play's entry: past the driver's return address
 #: and bank, and the Y, X, A and P the interrupt saved.
@@ -203,7 +204,8 @@ def entry_run(image, song: int, calls: int):
     """The native machine playing ``image``'s song ``song`` (0-based) under the driver until
     the driver's ``JSR play`` has entered play ``calls`` times: ``([(a, x, y, p)] at each
     of those entries, machine)``. Other fetches at play (the tune's own) are not counted, nor
-    entries whose interrupt came in init or play, not in the driver's idle loop.
+    entries whose interrupt came in init or play, not in the driver's idle loop. It stops where
+    :data:`CALL_CYCLES` pass without one.
     """
     if not vm.NATIVE:
         raise ImportError("pysidtracker.psid needs vagrant-moses' native core")
@@ -226,10 +228,12 @@ def entry_run(image, song: int, calls: int):
         return False
 
     m.set_trap(trap, {call, play})
-    limit = m.t + calls * CALL_CYCLES
+    entered, limit = 0, m.t + CALL_CYCLES
     while len(regs) < calls and m.t < limit and not m.jammed:
         m.stop = False
         m.run(min(limit, m.t + 1_000_000))
+        if len(regs) > entered:
+            entered, limit = len(regs), m.t + CALL_CYCLES
     return regs, m
 
 
@@ -247,6 +251,28 @@ def psid_entry_regs(psid: bytes, song: int, calls: int = ENTRY_CALLS):
         raise ValueError(
             f"song {song}'s entry registers vary over {calls} calls: {names}"
         )
+    return regs[0]
+
+
+def psid_init_regs(psid: bytes, song: int):
+    """``(a, x, y, p)`` the driver enters init with on song ``song`` (0-based), P as the
+    6510's status reads (B and the unused bit set); a ValueError where it does not."""
+    if not vm.NATIVE:
+        raise ImportError("pysidtracker.psid needs vagrant-moses' native core")
+    image = SidImage.from_bytes(psid)
+    m = irqhost.InterruptHost(image, song).machine
+    regs: List[Tuple[int, int, int, int]] = []
+
+    def trap(machine):
+        mpu = machine.mpu
+        regs.append((mpu.a, mpu.x, mpu.y, mpu.p))
+        machine.stop = True
+        return False
+
+    m.set_trap(trap, {image.header.init_address or image.load})
+    m.run(m.t + BUDGET)
+    if not regs:
+        raise ValueError(f"song {song} never entered init")
     return regs[0]
 
 
@@ -343,6 +369,7 @@ __all__ = [
     "driver_call",
     "entry_run",
     "psid_entry_regs",
+    "psid_init_regs",
     "psid_machine",
     "psid_play_p",
     "psid_states",

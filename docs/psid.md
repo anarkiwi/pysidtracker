@@ -26,9 +26,11 @@ share that run.
   with, checked equal at each of the first `calls` entries (a `ValueError` names the values
   where they vary); `entry_run` is that run. An entry is a fetch at play reached by the
   driver's `JSR play` (`driver_call`); the tune's own calls or jumps to play are not entries.
+  The run ends where `CALL_CYCLES` pass without one.
   `tools/entry_regs_survey.py` checks it over a list of PSIDs' first songs. It refuses a song
   whose driver entries differ (a play that lets the driver's IRQ in while it runs) and one
   whose driver stops calling play (a play that never returns).
+- `psid_init_regs(psid, song)` gives the A, X, Y and P the driver enters init with.
 
 ## Boot RAM
 

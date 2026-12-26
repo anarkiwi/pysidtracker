@@ -153,3 +153,22 @@ def _check_driver_page(load, version, page, base):
     regs, m = P.entry_run(image, 0, 50)
     assert len(regs) == 50
     assert m.ram[span.start : free.stop] == first.ram[span.start : free.stop]
+
+
+def test_init_registers_are_the_ones_init_sees():
+    """Init that stores its registers finds the ones the machine reports; a tune the machine
+    never enters init of is refused."""
+    init = bytes.fromhex("85f8 86f9 84fa 08 68 85fb 60")
+    data = _psid(songs=2, init=init, play_code=bytes([0x60]))
+    for song in (0, 1):
+        a, x, y, p = P.psid_init_regs(data, song)
+        _, machine = P.entry_run(SidImage.from_bytes(data), song, 1)
+        assert a == song and tuple(machine.ram[0xF8:0xFC]) == (a, x, y, p | 0x30)
+
+
+def test_play_slower_than_its_calls_is_still_entered():
+    """The cycles allowed are between two entries of play, not shared by them all."""
+    # ldx #0: wait 256 * 1280 cycles: rts
+    slow = _psid(play_code=bytes.fromhex("a200 a000 88 d0fd ca d0f8 60"))
+    regs, _ = P.entry_run(SidImage.from_bytes(slow), 0, 6)
+    assert len(regs) == 6
