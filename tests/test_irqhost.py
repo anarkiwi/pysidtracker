@@ -186,9 +186,20 @@ def test_host_cadence_measures_the_play_source(name, source, cpc):
     assert not cadence.dynamic
 
 
-def test_host_cadence_without_a_source_is_one_frame():
-    cadence = host_cadence(_rsid(QUIET + "loop: JMP loop\n"), seconds=0.2)
+def test_a_program_without_interrupts_runs_from_the_kernals_screen():
+    """Its cadence is one frame, and init, entered below line $30, loses the cycles of the
+    first frame's badlines."""
+    data = _rsid(QUIET + "loop: INC $D418\n  JMP loop\n")
+    cadence = host_cadence(data, seconds=0.2)
     assert (cadence.source, cadence.cycles_per_call) == (None, PAL_FRAME)
+    counts = []
+    for vic in (irqhost.KERNAL_VIC, ()):
+        host = InterruptHost(data, vic=vic)
+        line = _line(host.start)[0]
+        assert 0x30 < line < 0xF7
+        host.run((0xF8 - line) * PAL_LINE)
+        counts.append(len(_writes(host.rows(), 0x18)))
+    assert counts[0] < counts[1]
 
 
 CIA_MASKED = QUIET + """
@@ -261,16 +272,3 @@ def test_v5_multi_sid_layout_maps_every_chip():
     config, _ = pack_multi_sid_config(4, 6)
     _, rows = _run(src, seconds=0.05, version=5, second_sid=config)
     assert [_writes(rows, 0x18, chip)[-1][1] for chip in range(4)] == [1, 2, 3, 4]
-
-
-def test_an_rsid_starts_on_the_kernals_screen():
-    """Init entered below line $30 loses the cycles of the first frame's badlines."""
-    src = QUIET + "loop: INC $D418\n  JMP loop\n"
-    counts = []
-    for vic in (irqhost.KERNAL_VIC, ()):
-        host = InterruptHost(_rsid(src), vic=vic)
-        line = _line(host.start)[0]
-        assert 0x30 < line < 0xF7
-        host.run((0xF8 - line) * PAL_LINE)
-        counts.append(len(_writes(host.rows(), 0x18)))
-    assert counts[0] < counts[1]
