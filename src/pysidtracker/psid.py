@@ -33,6 +33,10 @@ MAX_CYCLES = 2_000_000
 ENTRY_CALLS = 3000
 CALL_CYCLES = 0x20000
 
+#: Where the interrupted PC lies above S at play's entry: past the driver's return address
+#: and bank, and the Y, X, A and P the interrupt saved.
+INTERRUPTED = (8, 9)
+
 #: Bytes a page holds; sidplayfp relocates its driver into one page of its own.
 PAGE = 0x100
 
@@ -198,11 +202,13 @@ def driver_call(image) -> int:
 def entry_run(image, song: int, calls: int):
     """The native machine playing ``image``'s song ``song`` (0-based) under the driver until
     the driver's ``JSR play`` has entered play ``calls`` times: ``([(a, x, y, p)] at each
-    of those entries, machine)``. Other fetches at play (the tune's own) are not counted.
+    of those entries, machine)``. Other fetches at play (the tune's own) are not counted, nor
+    entries whose interrupt came in init or play, not in the driver's idle loop.
     """
     if not vm.NATIVE:
         raise ImportError("pysidtracker.psid needs vagrant-moses' native core")
     call, play = driver_call(image), image.header.play_address
+    idle = _driver(image)[1]["idle"].to_bytes(2, "little")
     host = irqhost.InterruptHost(image, song)
     m = host.machine
     regs: List[Tuple[int, int, int, int]] = []
@@ -212,6 +218,8 @@ def entry_run(image, song: int, calls: int):
         mpu = machine.mpu
         was, called[0] = called[0], mpu.pc == call
         if mpu.pc != play or not was:
+            return False
+        if bytes(machine.ram[0x100 + (mpu.sp + i & 0xFF)] for i in INTERRUPTED) != idle:
             return False
         regs.append((mpu.a, mpu.x, mpu.y, mpu.p))
         machine.stop = len(regs) >= calls
