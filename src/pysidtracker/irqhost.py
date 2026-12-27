@@ -229,6 +229,7 @@ class InterruptPlayer(MemPlayer):
 
     Each frame is one play-source raise, as the oracle frames its grid; a fresh
     player's :meth:`render_grid` is the host's oracle-framed :meth:`InterruptHost.grid`.
+    ``vic`` is the host's, by default sidplayfp's blank chip, so the frames are the oracle's.
     """
 
     def __init__(
@@ -237,11 +238,12 @@ class InterruptPlayer(MemPlayer):
         subtune: int = 0,
         *,
         clock: Optional[str] = None,
+        vic=(),
         trap: Optional[Callable[[Machine], bool]] = None,
         backend: Optional[str] = None,
     ):
         self._data, self._clock, self._trap = data, clock, trap
-        self._backend = backend
+        self._vic, self._backend = vic, backend
         self.host: Optional[InterruptHost] = None
         self._iter: Optional[Iterator[List[int]]] = None
         self._row = [0] * REGS
@@ -253,6 +255,7 @@ class InterruptPlayer(MemPlayer):
             self._data,
             subtune,
             clock=self._clock,
+            vic=self._vic,
             trap=self._trap,
             backend=self._backend,
         )
