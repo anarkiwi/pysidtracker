@@ -193,3 +193,13 @@ jobs:
           cache-to: type=gha,scope=native-${{ matrix.python-version }},mode=max
       - name: Test
         run: docker run --rm pysidtracker-native:${{ matrix.python-version }}
+
+  ci:
+    if: always()
+    needs: [test, pysayme, strain, oracle, exomizer, roms, build, rust, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
