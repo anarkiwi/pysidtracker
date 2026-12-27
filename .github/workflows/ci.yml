@@ -45,6 +45,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pysayme
+          key: pysayme-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          restore-keys: pysayme-${{ runner.os }}-
       - name: pysayme check
         run: pysayme check --behaviour
 
@@ -63,7 +68,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: pytest --strain (no new redundant tests)
-        run: pytest -n auto --dist=worksteal --cov=pysidtracker --cov=pysidtracker_pytest --cov-branch --cov-context=test --cov-fail-under=0 --strain
+        run: pytest -n auto --dist=worksteal -p no:pysayme --cov=pysidtracker --cov=pysidtracker_pytest --cov-branch --cov-context=test --cov-fail-under=0 --strain
 
   oracle:
     # Byte-exact comparison of the jennings render against the sidtrace sidplayfp

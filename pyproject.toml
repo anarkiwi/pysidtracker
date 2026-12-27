@@ -74,7 +74,7 @@ dev = [
     "zstandard>=0.21",
     "tqdm>=4",
     # Fails CI on code duplicating a dependency's functions or constants, or the project's.
-    "pysayme>=0.6.0",
+    "pysayme>=0.15",
 ]
 
 [project.scripts]
@@ -151,6 +151,8 @@ show_missing = true
 
 [tool.pysayme]
 roots = ["src", "tests", "tools"]
+strict-roots = true
+strict-reasons = true
 behaviour = true
 vectorize = true
 
