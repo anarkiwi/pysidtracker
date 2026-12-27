@@ -9,10 +9,17 @@ import os
 
 import pytest
 
-from pysidtracker.irqhost import InterruptHost
+from pysidtracker.irqhost import InterruptHost, InterruptPlayer
 from pysidtracker.oracle import cached_sidtrace
 from pysidtracker.survey import ORACLE_ARGS
-from pysidtracker.testing import default_cache, resolve_tune, song_length, whole_song
+from pysidtracker.testing import (
+    default_cache,
+    oracle_grid,
+    resolve_tune,
+    song_frames,
+    song_length,
+    whole_song,
+)
 
 from . import irqhost_tunes as tunes
 
@@ -55,3 +62,14 @@ def test_hvsc_rsid_trace_matches_sidtrace(name):
     sid = resolve_tune(relpath)
     assert sid is not None, f"{relpath} unreachable"
     _assert_same_trace(sid, song_length(sid, song), song, name)
+
+
+@pytest.mark.oracle
+def test_player_frames_match_sidtrace_under_an_nmi_digi():
+    """A raster IRQ's music beside an NMI digi: the $D418 a frame ends on is the sample
+    the oracle's cycle gives, so a player booted off by a cycle shows here."""
+    sid = resolve_tune("MUSICIANS/A/Albartus_Jan/Play_the_Mix.sid")
+    assert sid is not None, "Play_the_Mix.sid unreachable"
+    frames = song_frames(sid)
+    want = oracle_grid(sid, oracle_cache=_CACHE, frames=frames)
+    assert InterruptPlayer(sid.read_bytes()).render_grid(frames) == want

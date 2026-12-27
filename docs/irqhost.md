@@ -43,7 +43,9 @@ tune = TunePlayer(data)         # any PSID/RSID's own driver, play address 0 hos
   A C64 has had its screen on since the KERNAL's `CINT`, and an RSID starts on one:
   by default the host's VIC-II holds `$D011 = $9B` and `$D012 = $37` from power-on
   (`KERNAL_VIC`). `vic=()` is sidplayfp's chip, which a row-for-row comparison
-  (`host_check`, the oracle tests) needs.
+  (`host_check`, the oracle tests) needs. `InterruptPlayer` and `TunePlayer` frame as
+  the oracle does, so theirs is sidplayfp's; `InterruptPlayer(data, vic=KERNAL_VIC)`
+  plays from the KERNAL's screen.
 - **Driver.** The PSID driver (`psiddrv.a65`) is assembled in its relocated page
   and run from reset: it acknowledges everything, sets `$D418`, the CIA #1
   KERNAL latch, `$D011`/`$D012`, arms the VIC (PSID speed bit 0) or CIA #1

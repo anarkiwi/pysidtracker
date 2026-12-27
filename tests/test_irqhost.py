@@ -63,7 +63,7 @@ def _line(cycle):
 @pytest.mark.parametrize("name", sorted(tunes.TUNES))
 def test_trace_matches_the_recorded_oracle(name):
     want = read_sidtrace(tunes.fixture(name))
-    host = InterruptHost(tunes.build(name), poweron=irqhost.KERNAL_VECTORS, vic=())
+    host = InterruptPlayer(tunes.build(name)).host
     end = host.start + tunes.FIXTURE_CYCLES
     host.run(end + 1 - host.cycle)
     assert [r for r in irqhost.to_rows(host.raw) if r.cycle <= end] == want
@@ -194,7 +194,7 @@ def test_a_program_without_interrupts_runs_from_the_kernals_screen():
     assert (cadence.source, cadence.cycles_per_call) == (None, PAL_FRAME)
     counts = []
     for vic in (irqhost.KERNAL_VIC, ()):
-        host = InterruptHost(data, vic=vic)
+        host = InterruptPlayer(data, vic=vic).host
         line = _line(host.start)[0]
         assert 0x30 < line < 0xF7
         host.run((0xF8 - line) * PAL_LINE)
