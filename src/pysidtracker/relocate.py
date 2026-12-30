@@ -37,7 +37,7 @@ def as_loaded(lo: int, hi: int):
 def walk_code(image, starts: Iterable[int], lo: int, hi: int) -> Dict[int, int]:
     """``{address: length}`` of each instruction the code at ``starts`` reaches
     in ``[lo, hi)``: :func:`dejennings.descend` inside the span, all RAM, with the
-    branch sides cloudchaymber proves unreachable (``CLC; BCC``...) not followed and
+    branch sides deity_informant_6502 proves unreachable (``CLC; BCC``...) not followed and
     each self-modified transfer also taken to the target its operand holds now.
     """
     roots = [s & 0xFFFF for s in starts]

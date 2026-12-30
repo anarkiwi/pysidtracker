@@ -26,8 +26,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from cloudchaymber.flow.graph import LEN
-from cloudchaymber.isa import OPCODES
+from deity_informant_analysis.flow.graph import LEN
+from deity_informant_6502.isa import OPCODES
 
 from .codescan import CodeBuffer, CodePattern, find_code_all
 from .image import SidImage

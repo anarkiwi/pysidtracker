@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
-from cloudchaymber.flow.graph import LEN
+from deity_informant_analysis.flow.graph import LEN
 from dejennings import descend, insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
@@ -133,7 +133,7 @@ _OPLEN = LEN.astype(np.int64)
 
 @functools.lru_cache(maxsize=1)
 def _opcf() -> np.ndarray:
-    from cloudchaymber.isa import OPCODES
+    from deity_informant_6502.isa import OPCODES
 
     return np.array([OPCODES[op][0] in _CF_MNEMONICS for op in range(256)])
 

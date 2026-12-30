@@ -38,7 +38,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from cloudchaymber.isa import s8
+from deity_informant_6502.isa import s8
 from dejennings import Match, find
 from dejennings import Pattern as CodePattern
 
@@ -140,7 +140,7 @@ class SitePattern:
     ``first`` and ``span`` are the match policy: with ``first=True`` only the
     lowest-address match is reported; ``span="code"`` (default) scans the loaded
     code ``[load, end)`` of a :class:`~pysidtracker.SidImage`, ``"image"`` the
-    whole 64 KiB image. A raw buffer is always scanned whole.
+    entire address space. A raw buffer is always scanned whole.
     """
 
     __slots__ = ("spec", "first", "span", "_regex", "_caps", "_alts", "_next")

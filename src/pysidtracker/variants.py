@@ -26,7 +26,7 @@ from typing import (
     Union,
 )
 
-from cloudchaymber.isa import MODE_LEN
+from deity_informant_6502.isa import MODE_LEN
 from dejennings import decode, insn_text
 from dejennings.decode import as_image
 from vagrant_moses import regnames
@@ -106,7 +106,7 @@ def _decode(
     data_ids: Optional[Dict[int, int]] = None,
 ) -> Tuple[int, str, str, str]:
     """``(length, mnemonic, mode, operand)`` of the instruction at ``pc`` of the
-    64 KiB image ``mem`` (:func:`dejennings.decode.as_image`)."""
+    full memory image ``mem`` (:func:`dejennings.decode.as_image`)."""
     mnemonic, mode, length = decode(mem, pc).shape()
     if mode == "imm":
         operand = str(int(mem[pc + 1]))

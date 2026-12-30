@@ -71,6 +71,8 @@ jobs:
         run: pytest -n auto --dist=worksteal -p no:pysayme --cov=pysidtracker --cov=pysidtracker_pytest --cov-branch --cov-context=test --cov-fail-under=0 --strain
 
   oracle:
+    env:
+      FIXTURECACHE_OFFLINE: "1"
     # Byte-exact comparison of the jennings render against the sidtrace sidplayfp
     # oracle over real HVSC tunes. Never skipped: a failed HVSC download or
     # oracle render fails the job. HVSC tunes and oracle CSVs are cached.

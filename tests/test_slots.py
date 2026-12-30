@@ -69,7 +69,7 @@ def test_add_slots_keeps_kinds_and_banks():
     reason="asserts heavy modules are absent from a fresh interpreter's imports",
 )
 def test_slots_import_is_light():
-    heavy = ("z3", "lark", "scipy", "networkx", "cloudchaymber", "dejennings")
+    heavy = ("z3", "lark", "scipy", "networkx", "deity_informant_6502", "dejennings")
     code = (
         "import sys, pysidtracker.slots; "
         f"print([m for m in {heavy!r} if m in sys.modules])"

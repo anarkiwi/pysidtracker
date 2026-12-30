@@ -3,7 +3,7 @@
 The machine half (banked bus, raster reads, :func:`run_to_rts`) is
 :mod:`vagrant_moses.cpu`; :func:`wire_mpu` connects a reSIDfp chip answering the SID's
 readable registers, and :func:`observe_data_access` hooks the engine. :data:`NATIVE`
-picks the engine: jennings' native core, or cloudchaymber's P-Code MPU as the reference.
+picks the engine: jennings' native core, or deity_informant_6502's P-Code MPU as the reference.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from .errors import EmulatorUnavailable, SidError
 from .registers import is_sid_reg
 
 #: :func:`wire_mpu`'s engine when not given: True for jennings' native core, False for
-#: cloudchaymber's P-Code MPU stepped from Python (the reference the native paths match).
+#: deity_informant_6502's P-Code MPU stepped from Python (the reference the native paths match).
 NATIVE = True
 
 
@@ -230,8 +230,10 @@ def live_ram(mpu, subject):
 
 
 def pcode_mpu(memory):
-    """cloudchaymber's P-Code MPU over ``memory``, marked as no native core."""
-    from cloudchaymber.vm import PcodeMPU  # pylint: disable=import-outside-toplevel
+    """deity_informant_6502's P-Code MPU over ``memory``, marked as no native core."""
+    from deity_informant_6502.vm import (
+        PcodeMPU,
+    )  # pylint: disable=import-outside-toplevel
 
     mpu = PcodeMPU(memory=memory)
     mpu.native = False

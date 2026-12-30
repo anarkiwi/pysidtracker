@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from typing import Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 import numpy as np
-from cloudchaymber.isa import OPCODES
-from cloudchaymber.opcodes import INDEX_REG, MEM_MODES, addresses
+from deity_informant_6502.isa import OPCODES
+from deity_informant_6502.opcodes import INDEX_REG, MEM_MODES, addresses
 from dejennings import insn_text
 from dejennings.decode import as_image
 from vagrant_moses import memmap as mm
@@ -159,7 +159,8 @@ def _operand(
     pc: int, mode: str, mpu, mem
 ) -> Tuple[Optional[int], Optional[int], Optional[int], Optional[str], Optional[int]]:
     """``(imm, base, effective, index, index_value)`` of the instruction at ``pc``:
-    ``effective`` is cloudchaymber's data address, or a ``JMP``/``JSR`` target."""
+    ``effective`` is deity_informant_6502's data address, or a ``JMP``/``JSR`` target.
+    """
     if mode == "imm":
         return mem[pc + 1] & 0xFF, None, None, None, None
     if mode not in MEM_MODES:
