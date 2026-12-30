@@ -33,7 +33,7 @@ from vagrant_moses import memmap as mm
 from vagrant_moses.sidorder import REGS
 
 from . import gridcmp
-from cloudchaymber.isa import OPCODES
+from deity_informant_6502.isa import OPCODES
 
 from .emu import (
     call_steps,
@@ -734,7 +734,7 @@ class PyTrace:
 class CpuStep:
     """One executed 6502 instruction: the registers it left and the memory it touched.
 
-    ``flow`` is its flow by :func:`cloudchaymber.flow.semantics.instance`: each location it
+    ``flow`` is its flow by :func:`deity_informant_analysis.flow.semantics.instance`: each location it
     set, to its inputs.
     """
 
@@ -804,7 +804,7 @@ def cpu_slice(
 def _flow(op, reads, writes):
     """``{output: frozenset(inputs)}`` of opcode ``op`` that loaded and stored the addresses
     of ``reads`` and ``writes`` (``(address, value)``, in access order)."""
-    from cloudchaymber.flow.semantics import instance
+    from deity_informant_analysis.flow.semantics import instance
 
     out, _ = instance(
         op, [a for a, _ in reads], [a for a, _ in writes], {}, addressed=True

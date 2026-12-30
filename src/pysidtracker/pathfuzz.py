@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from cloudchaymber.flow.graph import LEN
+from deity_informant_analysis.flow.graph import LEN
 from tqdm import tqdm
 
 from .faultloc import min_cover
@@ -241,7 +241,7 @@ def branch_slice(data: bytes, subtune: int, frame: int, pc: int):
     ``live``: each byte its flags came from (``cpu_slice`` of every execution) to its
     value at entry; ``ops``: the ``(mnemonic, mode, operand)`` that set the flags.
     """
-    from cloudchaymber.isa import OPCODES
+    from deity_informant_6502.isa import OPCODES
 
     from .whydiff import cpu_history, cpu_slice
 

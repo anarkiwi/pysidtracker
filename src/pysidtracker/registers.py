@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Sequence, Set
 
 import numpy as _np
-from cloudchaymber.isa import ILLEGAL_OPCODES, OPCODES
+from deity_informant_6502.isa import ILLEGAL_OPCODES, OPCODES
 from vagrant_moses.memmap import NTSC, PAL, SID_BASE, SID_LAST, SID_STRIDE
 from vagrant_moses.sidorder import REGS
 

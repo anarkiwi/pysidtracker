@@ -146,9 +146,9 @@ last: ...                              // the same expansions as step
 - `walk_code(image, starts, lo, hi)` is `{addr: length}` of every instruction
   the code at `starts` reaches inside `[lo, hi)`: dejennings' recursive descent
   (`descend(..., inside=[(lo, hi)])`) with the span read as all RAM. Computed
-  transfers are resolved where cloudchaymber resolves them, a self-modified
+  transfers are resolved where deity-informant-analysis resolves them, a self-modified
   transfer is also taken to the target its operand holds in the image, and
-  branch sides cloudchaymber proves unreachable (`CLC; BCC`, `SEC; BCS`,
+  branch sides deity-informant-analysis proves unreachable (`CLC; BCC`, `SEC; BCS`,
   `LDA #0; BNE`...) are not followed.
 - `relocate_operands(image, code, moved, delta, remap=None, forbidden=(),
   error=SidParseError)` is `{operand addr: new target}` of each absolute operand

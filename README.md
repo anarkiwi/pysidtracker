@@ -139,9 +139,9 @@ API.
 - `SidImage` absolute-address accessors — `byte_at` / `word_at` / `contains` /
   `poke`, relocation-safe and bounds-checked.
 - `mos6502` — the static walkers format readers find player entry points with
-  (`follow_jmp`, `walk_calls`, `track_x`, `called_x_values`) on cloudchaymber's opcodes,
+  (`follow_jmp`, `walk_calls`, `track_x`, `called_x_values`) on deity-informant-6502's opcodes,
   and `SidWriteCapturingMemory`. Opcode tables, classes and lengths are
-  `cloudchaymber.isa` and `cloudchaymber.flow.graph.LEN`.
+  `deity_informant_6502.isa` and `deity_informant_analysis.flow.graph.LEN`.
 - `MemPlayer` — per-frame register-diff player scaffold; subclasses implement
   `_init` / `_frame`; `MASK_PW_HI = True` nibble-masks the pulse-width-high
   registers in `snapshot` (as `EmuPlayer` does) to match the oracle grid.

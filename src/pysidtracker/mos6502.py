@@ -1,14 +1,14 @@
 """Static walkers the ``py*`` format readers find player entry points with, and a SID
-write-capturing flat memory. Opcodes, their classes and lengths are cloudchaymber's
-(:mod:`cloudchaymber.isa`, ``cloudchaymber.flow.graph``).
+write-capturing flat memory. Opcodes, their classes and lengths are deity_informant_6502's
+(:mod:`deity_informant_6502.isa`, ``deity_informant_analysis.flow.graph``).
 """
 
 from __future__ import annotations
 
 from typing import Collection, List, Optional, Set, Tuple
 
-from cloudchaymber.flow.graph import LEN, STOPS
-from cloudchaymber.flow.semantics import opcode
+from deity_informant_analysis.flow.graph import LEN, STOPS
+from deity_informant_analysis.flow.semantics import opcode
 from vagrant_moses.memmap import SID_BASE
 from vagrant_moses.sidorder import REGS
 
@@ -25,7 +25,7 @@ RETURN_OPS = STOPS - {OP_JMP}
 
 
 class SidWriteCapturingMemory:
-    """A flat 64 KiB 6502 memory that records writes into the SID register band.
+    """A flat 6502 address space that records writes into the SID register band.
 
     Seeded with ``image`` at ``load``. Reads and writes wrap to 16 bits; a write
     whose address falls in ``$D400..$D400+REGS`` is captured as a

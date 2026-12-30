@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pysidtracker"
-version = "0.80.1"
+version = "0.81.0"
 description = "Shared base for pure-Python C64 SID tracker parsers: PSID/RSID container, loaded-image model, and packed/relocating playroutine detection"
 readme = "README.md"
 # pydexomizer (a core dependency) requires Python >= 3.12.
@@ -33,7 +33,7 @@ classifiers = [
 # numpy: sample buffers and the image anchor scan. tqdm: the whydiff CLI's progress.
 # networkx: post-dominators for pathdiff's control dependence (relevance).
 # lark: the LALR parsers of tracker byte-stream grammars (bytegrammar) and playspec.
-# z3-solver: playspec model checking and translation validation. cloudchaymber: the
+# z3-solver: playspec model checking and translation validation. deity-informant-6502: the
 # instruction flow whydiff reads off a traced play call, the P-Code MPU, the reference
 # the native paths are held to and the stepper over a hosted spec's memory, and the 6510
 # templates (isa) whose p-code lift playspec translation validation executes symbolically.
@@ -41,13 +41,13 @@ classifiers = [
 # paths and relocate, and the CLI `pysidtracker dis` runs on a SID file.
 dependencies = [
   "pyfixturecache>=0.1.0",
-  "jennings>=0.42.0",
-  "cloudchaymber>=0.13.0",
-  "dejennings>=0.3.1",
+  "jennings>=0.59.0",
+  "deity-informant-6502>=0.2.0,<0.3", "deity-informant-analysis[nmos]>=0.2.0,<0.3",
+  "dejennings>=0.15.0",
   "pypsid>=0.1.1",
   "pydexomizer>=0.1.3",
   "pylibresidfp>=0.1.0",
-  "vagrant-moses[cpu]>=0.65.0",
+  "vagrant-moses[cpu]>=0.70.0",
   "numpy>=1.23",
   "scipy>=1.10",
   "networkx>=3",

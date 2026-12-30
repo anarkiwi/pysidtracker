@@ -53,7 +53,7 @@ BACKENDS = os.environ.get("PYSID_BACKENDS", "native,python").split(",")
 
 @pytest.fixture(autouse=True, params=BACKENDS)
 def backend(request, monkeypatch):
-    """Run every test on jennings' native core and on cloudchaymber's P-Code reference MPU."""
+    """Run every test on jennings' native core and on deity_informant_6502's P-Code reference MPU."""
     monkeypatch.setattr(emu, "NATIVE", request.param == "native")
     machine = pytest.importorskip("vagrant_moses.machine")
     monkeypatch.setattr(machine, "NATIVE", machine.NATIVE and request.param == "native")

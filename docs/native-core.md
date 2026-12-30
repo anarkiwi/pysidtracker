@@ -1,7 +1,7 @@
 # Native core
 
 `emu.wire_mpu` runs on jennings' native 6510 core through `vagrant_moses.cpu.flat_mpu`, or with
-`native=False` (default `emu.NATIVE`) on cloudchaymber's P-Code MPU (`emu.pcode_mpu`) over
+`native=False` (default `emu.NATIVE`) on deity-informant-6502's P-Code MPU (`emu.pcode_mpu`) over
 vagrant-moses' `Bus`, the reference the native paths are held to. Results are identical on both;
 the test suite runs on each (`PYSID_BACKENDS`) and `tools/diff_backends.py` checks it.
 
