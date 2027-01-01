@@ -1,16 +1,18 @@
 //! The interpreter of one lowered playspec program: a flat stream of `(op, arg)` instructions
-//! over a value stack, executed on the 64 KiB memory of a [`FlatMemory`].
+//! over a value stack, executed on the memory of a [`FlatMemory`].
 //!
 //! Every value is an `i64` with the semantics of the Python integers the reference executor
-//! uses; an operation Python would reject (a shift by a negative count, an address outside the
-//! 64 KiB, a byte store of a non-byte) is a [`Bail`], and the caller runs that frame in Python.
+//! uses; an operation Python would reject (a shift by a negative count, an address outside that
+//! memory, a byte store of a non-byte) is a [`Bail`], and the caller runs that frame in Python.
 //!
 //! [`Vm::new`] checks a program once: operands are in range, every statement leaves the stack
 //! empty and every jump lands where it is, so [`Vm::exec`] runs without bounds checks.
 
 use std::cell::Cell;
+use std::ops::Range;
 
 use jennings_core::{FlatMemory, NoHooks};
+use retrochipmap::{c64, Window};
 
 use crate::objects::Step;
 
@@ -49,8 +51,12 @@ ops!(
     JNeK, JLtK, JLeK, JGeK, JGtK, Call, Ret, Halt, Assert, Fail, Native, Obj, VarX,
 );
 
-pub const SID_BASE: i64 = 0xD400;
-pub const SID_REGS: i64 = 25;
+pub const SID_BASE: i64 = c64::SID_BASE as i64;
+pub const SID_REGS: i64 = c64::SID_WRITABLE as i64;
+const SID: Window = c64::SID_WINDOW;
+/// The registers of voices 2 and 3, which drive voice 3's oscillator and envelope.
+const SID_LATER_VOICES: Range<u16> =
+    c64::SID_VOICE_STRIDE as u16..(c64::SID_VOICE_STRIDE * c64::SID_VOICE_COUNT) as u16;
 pub const REGISTERS: usize = 9;
 const TARGET: i64 = 0xFF_FFFF;
 const SETK_VAR: i64 = 0xF_FFFF;
@@ -195,14 +201,14 @@ pub fn port_read(ddr: u8, data: u8) -> u8 {
 
 #[cold]
 fn special(addr: u16) -> bool {
-    matches!(addr, 0xD011 | 0xD012)
-        || (0xD400..0xD800).contains(&addr) && matches!(addr & 0x1F, 0x1B | 0x1C)
+    matches!(addr, c64::VIC_SCROLY | c64::VIC_RASTER)
+        || SID.contains(addr) && matches!(SID.canonical(addr), c64::SID_OSC3 | c64::SID_ENV3)
 }
 
 /// Whether a CPU write to the I/O page `addr` feeds the chip that answers `$D41B`/`$D41C`.
 #[cold]
 pub fn chip_input(addr: u16) -> bool {
-    (0xD400..0xD800).contains(&addr) && (0x07..0x15).contains(&(addr & 0x1F))
+    SID.contains(addr) && SID_LATER_VOICES.contains(&SID.register(addr))
 }
 
 /// Whether a CPU read of the I/O page `addr` is answered by a device.
@@ -662,7 +668,7 @@ pub(crate) fn read(env: &Env, ram: &[Cell<u8>], slow: u16, addr: i64) -> Result<
     }
     let addr = addr as u16;
     if addr != 1 && slow >> (addr >> 12) & 1 == 0 {
-        // SAFETY: `ram` is the 64 KiB and `addr` is below it.
+        // SAFETY: `ram` is the whole address space and `addr` is within it.
         return Ok(unsafe { ram.get_unchecked(addr as usize) }.get() as i64);
     }
     read_mapped(env, addr)
