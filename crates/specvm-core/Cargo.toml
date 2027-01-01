@@ -9,3 +9,4 @@ repository.workspace = true
 
 [dependencies]
 jennings-core = { git = "https://github.com/anarkiwi/jennings", tag = "v0.54.0" }
+retrochipmap = { git = "https://github.com/anarkiwi/retrochipmap", tag = "v0.1.0" }

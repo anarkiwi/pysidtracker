@@ -107,10 +107,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "retrochipmap"
+version = "0.1.0"
+source = "git+https://github.com/anarkiwi/retrochipmap?tag=v0.1.0#f413731596a1948cea7305e22f38c55753eebcc2"
+
+[[package]]
 name = "specvm-core"
 version = "0.81.0"
 dependencies = [
  "jennings-core",
+ "retrochipmap",
 ]
 
 [[package]]
